@@ -85,6 +85,10 @@ async function main() {
     const mainCount = await page.getByRole("main").count();
     assert.equal(mainCount, 1, "the page has one main landmark");
     assert.ok(await page.getByRole("navigation", { name: "Documentation", exact: true }).isVisible());
+    assert.equal(await page.locator(".nav-link[aria-current='page']").evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].every((width) => parseFloat(width) >= 1);
+    }), true, "the current navigation item uses a full outline rather than a side tab");
 
     const community = page.locator(".community-section");
     assert.equal(await community.isVisible(), false, "ordinary articles do not show the Discord panel");
@@ -94,6 +98,7 @@ async function main() {
     assert.equal(await page.getByRole("link", { name: "Join our Discord", exact: true }).count(), 1, "readers can join the bug-report community");
     assert.equal(await community.locator(".community-join").getAttribute("href"), "https://discord.gg/A5fmd9nBbD", "the community action opens the supplied invite");
     await page.waitForFunction(() => document.querySelector('[data-discord-count="members"]')?.textContent === "1,324");
+    assert.ok(parseFloat(await community.locator(".community-counts-note").evaluate((node) => getComputedStyle(node).fontSize)) >= 14, "the member-count status text remains readable");
     assert.equal(await community.locator('[data-discord-count="online"]').innerText(), "76", "public presence counts are displayed");
     assert.equal(await community.locator('[data-discord-count="offline"]').innerText(), "1,248", "offline members exclude the online count");
     assert.equal(await community.locator(".community-icon").evaluate((image) => image.complete && image.naturalWidth > 0), true, "the verified server icon loads from the site");
@@ -138,6 +143,7 @@ async function main() {
       return { sideBySide: copy.left < preview.left && copy.right <= preview.left + 1, textAlign: getComputedStyle(hero.querySelector(".landing-copy")).textAlign };
     });
     assert.deepEqual(desktopHero, { sideBySide: true, textAlign: "start" }, "the desktop landing hero is left-aligned beside the product");
+    assert.notEqual(await landingHero.locator(".demo-window").evaluate((node) => getComputedStyle(node).transform), "none", "the wide motion-enabled desktop preview carries the raised perspective");
     await page.setViewportSize({ width: 360, height: 800 });
     const mobileHero = await landingHero.evaluate((hero) => {
       const copy = hero.querySelector(".landing-copy").getBoundingClientRect();
@@ -145,6 +151,22 @@ async function main() {
       return { stacked: preview.top >= copy.bottom - 1, overflow: document.documentElement.scrollWidth > window.innerWidth };
     });
     assert.deepEqual(mobileHero, { stacked: true, overflow: false }, "the landing hero stacks cleanly on mobile");
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
+    for (const width of [753, 768, 800, 900]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const enlarged = await landingHero.evaluate((hero) => {
+        const copy = hero.querySelector(".landing-copy").getBoundingClientRect();
+        const preview = hero.querySelector(".demo-preview").getBoundingClientRect();
+        const controls = hero.querySelector(".demo-content");
+        return {
+          pageFits: document.documentElement.scrollWidth <= innerWidth,
+          stacked: preview.top >= copy.bottom - 1,
+          controlsFit: controls.scrollWidth <= controls.clientWidth + 1,
+        };
+      });
+      assert.deepEqual(enlarged, { pageFits: true, stacked: true, controlsFit: true }, `tablet hero fits at ${width}px with 200% text`);
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`${origin}#windows`, { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator(".landing-hero").count(), 0, "non-landing pages do not receive the landing hero");
@@ -201,10 +223,14 @@ async function main() {
 
     const showcase = page.locator(".demo-window");
     assert.equal(await showcase.count(), 1, "the introduction has a single complete showcase window");
+    assert.equal(await showcase.locator(".demo-section-title").first().evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].every((width) => parseFloat(width) >= 1);
+    }), true, "showcase section headings use full outlines rather than side tabs");
     for (const group of ["Player", "Inputs", "Advanced", "Configs", "Theme"]) {
       assert.match(await showcase.innerText(), new RegExp(group, "i"), `the showcase includes ${group}`);
     }
-    const previewGeometry = await showcase.evaluate((node) => ({ width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height, scrollable: node.querySelector(".demo-content").scrollHeight > node.querySelector(".demo-content").clientHeight }));
+    const previewGeometry = await showcase.evaluate((node) => ({ width: node.offsetWidth, height: node.offsetHeight, scrollable: node.querySelector(".demo-content").scrollHeight > node.querySelector(".demo-content").clientHeight }));
     assert.ok(Math.abs(previewGeometry.width - 200) <= 2 && Math.abs(previewGeometry.height - 380) <= 2, "the preview follows the live 200 by 380 window instead of a wide form");
     assert.equal(previewGeometry.scrollable, true, "the controls scroll inside the compact window");
     assert.equal(await showcase.locator(".demo-title").innerText(), "AROD UI", "the title matches the live window");
@@ -600,7 +626,11 @@ async function main() {
       const autoLoad = page.getByRole("switch", { name: "Auto load config", exact: true });
       await autoLoad.press("Space");
       assert.equal(await autoLoad.isChecked(), true, "the Auto load switch keeps native keyboard behavior");
+      await page.setViewportSize({ width: 1440, height: 1000 });
       await page.emulateMedia({ forcedColors: "active" });
+      assert.equal(await showcase.evaluate((node) => getComputedStyle(node).transform), "none", "forced colors removes the preview's decorative 3D transform");
+      await showcase.getByRole("button", { name: "Close preview" }).focus();
+      assert.equal(await showcase.getByRole("button", { name: "Close preview" }).evaluate((node) => getComputedStyle(node).outlineStyle), "solid", "preview controls keep a visible focus outline in forced colors");
       await autoLoad.evaluate((node) => { node.checked = false; });
       const switchOff = await autoLoad.screenshot({ animations: "disabled" });
       await autoLoad.evaluate((node) => { node.checked = true; });
@@ -641,7 +671,15 @@ async function main() {
       await page.getByRole("button", { name: "Show preview", exact: true }).click();
       assert.equal(await showcase.isVisible(), true, "readers can restore the single dismissed preview");
 
+      await page.setViewportSize({ width: 1440, height: 1000 });
       await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.deepEqual(await page.evaluate(() => ({
+        reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
+        noPreference: matchMedia("(prefers-reduced-motion: no-preference)").matches,
+        forcedColorsNone: matchMedia("(forced-colors: none)").matches,
+        articleWidth: document.querySelector(".article-column").getBoundingClientRect().width,
+      })), { reduced: true, noPreference: false, forcedColorsNone: true, articleWidth: 768 }, "the preview test enables reduced motion at a wide viewport");
+      assert.equal(await showcase.evaluate((node) => getComputedStyle(node).transform), "none", "reduced motion removes the preview's decorative 3D transform");
       await page.keyboard.press("Control+k");
       assert.ok(await searchDialog.evaluate((node) => parseFloat(getComputedStyle(node).transitionDuration) <= 0.1), "reduced motion shortens search transitions");
       await page.locator("#doc-search").press("Escape");
