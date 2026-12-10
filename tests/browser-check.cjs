@@ -180,8 +180,10 @@ async function main() {
     assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), "arod UI docs", "Open Graph title is explicit");
     assert.equal(await page.locator('meta[property="og:url"]').getAttribute("content"), "https://arod-ui-docslol.vercel.app/", "Open Graph URL is canonical");
     assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image", "Twitter uses the large share card");
-    assert.equal((await page.locator('meta[property="og:image"]').getAttribute("content")).endsWith("/og-image.png"), true, "Open Graph image points to the local share asset on production");
-    const ogImage = await page.evaluate(() => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight }); image.onerror = () => resolve({ width: 0, height: 0 }); image.src = "./og-image.png"; }));
+    const shareImageUrl = new URL(await page.locator('meta[property="og:image"]').getAttribute("content"));
+    assert.equal(shareImageUrl.origin, "https://arod-ui-docslol.vercel.app", "the share image is hosted on production");
+    assert.equal(await page.locator('meta[name="twitter:image"]').getAttribute("content"), shareImageUrl.href, "Open Graph and Twitter use the same share image");
+    const ogImage = await page.evaluate((src) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight }); image.onerror = () => resolve({ width: 0, height: 0 }); image.src = src; }), `${shareImageUrl.pathname}${shareImageUrl.search}`);
     assert.deepEqual(ogImage, { width: 1200, height: 630 }, "the Open Graph image has share-card dimensions");
 
     for (const stored of ["unknown", "{broken"]) {
