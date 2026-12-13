@@ -14,21 +14,21 @@
         }
       } catch {}
     </script>
-    <meta name="description" content="The guide to arod UI, a window-based Roblox Luau interface library.">
-    <title>Getting started | arod UI</title>
+    <meta name="description" content="Build Roblox menus in Luau with arod UI. Try custom themes, group controls in folders, find them with global search and save your settings.">
+    <title>Build Roblox menus in Luau | arod UI</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml">
     <link rel="icon" href="./favicon.png" type="image/png" sizes="48x48">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://arod-ui-docslol.vercel.app/">
-    <meta property="og:title" content="arod UI docs">
-    <meta property="og:description" content="The guide to arod UI, a window-based Roblox Luau interface library.">
+    <meta property="og:title" content="Build Roblox menus in Luau | arod UI">
+    <meta property="og:description" content="Try the interactive arod UI preview and follow Luau examples for themes, folders, global search and saved settings.">
     <meta property="og:image" content="https://arod-ui-docslol.vercel.app/og-image.png?v=2">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="arod UI documentation with a floating, rose-edged preview of the Roblox interface controls.">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="arod UI docs">
-    <meta name="twitter:description" content="The guide to arod UI, a window-based Roblox Luau interface library.">
+    <meta name="twitter:title" content="Build Roblox menus in Luau | arod UI">
+    <meta name="twitter:description" content="Try the interactive arod UI preview and follow Luau examples for themes, folders, global search and saved settings.">
     <meta name="twitter:image" content="https://arod-ui-docslol.vercel.app/og-image.png?v=2">
     <meta name="twitter:image:alt" content="arod UI documentation with a floating, rose-edged preview of the Roblox interface controls.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,6 +48,7 @@
         <symbol id="icon-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
         <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
         <symbol id="icon-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+        <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="m3 21 1-5L17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1ZM14 6l4 4"/></symbol>
         <symbol id="icon-zap" viewBox="0 0 24 24"><path d="m13 2-3 8H4l7 12 3-8h6L13 2Z"/></symbol>
         <symbol id="icon-caret" viewBox="0 0 24 24"><path d="M6 4 19 12 6 20Z" fill="currentColor"/></symbol>
         <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7" stroke-width="2.6"/></symbol>
@@ -98,15 +99,25 @@
         <nav id="documentation-navigation" aria-label="Documentation">
           <div id="sidebar-navigation"></div>
         </nav>
-        <p class="sidebar-note">Made for the details.</p>
+        <a class="sidebar-note" href="https://github.com/Religius-Star/Main/blob/main/ui%20libary/arod.luau">Read arod.luau on GitHub</a>
       </aside>
 
       <main class="article-column" id="main-content" tabindex="-1">
         <article id="article" aria-live="polite">
-          <p class="breadcrumb">arod UI / Start here</p>
-          <h1>Getting started</h1>
-          <p class="page-description">A small, flexible Roblox interface library with folders, themes, saved settings, and global search.</p>
-          <p class="loading-message">Loading the docs…</p>
+          <section class="landing-hero" id="overview">
+            <div class="landing-copy">
+              <h1>Build Roblox menus in Luau</h1>
+              <p class="page-description">arod UI is a Luau library for building draggable windows in Roblox. Group controls in folders and use global search to find a slider or switch in any window.</p>
+              <h2>Save and restore a theme</h2>
+              <p>Choose from eight built-in themes or add your own. You can save a theme alongside settings like walk speed and load them together.</p>
+              <noscript><p>Enable JavaScript to try the preview and browse the examples.</p></noscript>
+            </div>
+          </section>
+          <section class="doc-section" id="library-source">
+            <h2>Load the library</h2>
+            <p>The loader uses <code>game:HttpGet</code> and <code>loadstring</code>. To keep saved settings between runs, your runtime also needs file APIs.</p>
+            <a href="https://github.com/Religius-Star/Main/blob/main/ui%20libary/arod.luau">Read arod.luau on GitHub</a>
+          </section>
         </article>
         <section class="community-section" aria-labelledby="community-title" hidden>
           <div class="community-server">

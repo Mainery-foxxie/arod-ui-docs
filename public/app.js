@@ -400,7 +400,7 @@
       const node = element("button", "demo-button");
       node.type = "button";
       if (iconName) node.append(icon(iconName));
-      node.append(element("span", "", label));
+      if (label) node.append(element("span", "", label));
       return node;
     }
     function row(labelText, control, iconName = "", target = control) {
@@ -460,24 +460,20 @@
           else item.removeAttribute("aria-current");
         }
       }
-      function setOptions(names) {
-        picker.list.replaceChildren(picker.list.firstElementChild);
-        for (const name of names) {
-          const item = element("button", "demo-option", name);
-          item.type = "button";
-          item.value = name;
-          item.append(icon("check"));
-          item.addEventListener("click", () => {
-            set(name);
-            picker.close();
-            onPick(name);
-          });
-          picker.list.append(item);
-        }
+      for (const name of options) {
+        const item = element("button", "demo-option", name);
+        item.type = "button";
+        item.value = name;
+        item.append(icon("check"));
+        item.addEventListener("click", () => {
+          set(name);
+          picker.close();
+          onPick(name);
+        });
+        picker.list.append(item);
       }
-      setOptions(options);
       set("");
-      return Object.assign(picker, { set, setOptions });
+      return Object.assign(picker, { set });
     }
     controls.append(element("h3", "demo-section-title", t("Player", "Pemain")));
     const toggle = switchControl("demo-sprint");
@@ -597,9 +593,7 @@
     configNameLabel.htmlFor = configName.id;
     createRow.append(configNameLabel, configName, create);
     const configListRow = element("div", "demo-config-picker");
-    const configList = singleDropdown("demo-config-list", t("Configs", "Konfigurasi"), "folder", [], (config) => {
-      status.textContent = t(`Selected ${config}. Press Load selected to apply it.`, `${config} dipilih. Tekan Muat pilihan untuk menerapkannya.`);
-    });
+    const configList = dropdown("demo-config-list", t("Configs", "Konfigurasi"), "folder");
     configList.list.id = "demo-configs";
     const configEmpty = element("p", "demo-config-empty", t("No configs yet. Name one above and press Create.", "Belum ada konfigurasi. Beri nama di atas lalu tekan Buat konfigurasi."));
     configFolder.addEventListener("toggle", () => {
@@ -616,7 +610,7 @@
     const configActions = element("div", "demo-actions");
     configActions.append(load, save);
     const autoLoad = switchControl("demo-autoload");
-    const autoLoadRow = row(t("Auto load config", "Muat konfigurasi otomatis"), autoLoad);
+    const autoLoadRow = row(t("Auto load config", "Muat konfigurasi otomatis"), autoLoad, "zap");
     configBody.append(createRow, configListRow, configActions, autoLoadRow);
     searchable.push({ label: t("New config", "Konfigurasi baru"), target: configName }, ...[create, load, save].map((target) => ({ label: target.textContent, target })));
 
@@ -647,15 +641,124 @@
       slider.style.setProperty("--demo-progress", `${(slider.value - slider.min) / (slider.max - slider.min) * 100}%`);
     }
     const configs = new Map();
-    function refreshConfigs(selected = configList.value) {
-      configList.setOptions([...configs.keys()].sort((a, b) => a.localeCompare(b, currentLanguage)));
-      configList.set(selected);
-      if (!configs.size) {
-        configList.display.textContent = t("No configs yet", "Belum ada konfigurasi");
-        configList.list.append(configEmpty);
-      }
-      configList.display.classList.toggle("demo-config-empty-value", !configs.size);
+    let cancelConfigAction;
+    function cleanConfigName(value) {
+      return value.replace(/\.json$/, "").replace(/[^a-zA-Z0-9 _-]/g, "").trimStart().slice(0, 32).trimEnd();
     }
+    function configAction(label, glyph) {
+      const action = button("", glyph);
+      action.classList.add("demo-config-action");
+      action.setAttribute("aria-label", label);
+      action.title = label;
+      return action;
+    }
+    function configRow(config) {
+      const item = element("div", "demo-config-row");
+      const pick = element("button", "demo-option", config);
+      pick.type = "button";
+      if (config === configList.value) {
+        pick.setAttribute("aria-current", "true");
+        item.dataset.selected = "";
+      }
+      pick.addEventListener("click", () => {
+        configList.close();
+        refreshConfigs(config);
+        status.textContent = t(`Selected ${config}. Press Load selected to apply it.`, `${config} dipilih. Tekan Muat pilihan untuk menerapkannya.`);
+      });
+      const rename = configAction(t(`Rename ${config}`, `Ganti nama ${config}`), "pencil");
+      const remove = configAction(t(`Delete ${config}`, `Hapus ${config}`), "x");
+      item.append(pick, rename, remove);
+
+      function beginAction(trigger) {
+        cancelConfigAction?.();
+        cancelConfigAction = () => {
+          clearTimeout(timeout);
+          cancelConfigAction = null;
+          const restoreFocus = item.contains(document.activeElement);
+          item.replaceChildren(pick, rename, remove);
+          if (restoreFocus) trigger.focus();
+        };
+      }
+      let timeout;
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && cancelConfigAction && !item.contains(rename)) {
+          event.stopPropagation();
+          if (!event.isComposing) cancelConfigAction();
+        }
+      });
+      rename.addEventListener("click", () => {
+        beginAction(rename);
+        const form = element("form", "demo-config-editor");
+        const editor = element("input");
+        editor.type = "text";
+        editor.value = config;
+        editor.maxLength = configName.maxLength;
+        editor.autocomplete = "off";
+        editor.enterKeyHint = "done";
+        editor.setAttribute("aria-label", t(`New name for ${config}`, `Nama baru untuk ${config}`));
+        const error = element("span", "demo-config-error");
+        error.id = "demo-config-error";
+        error.setAttribute("role", "status");
+        editor.setAttribute("aria-describedby", error.id);
+        editor.addEventListener("input", () => {
+          editor.removeAttribute("aria-invalid");
+          error.textContent = "";
+        });
+        const apply = configAction(t("Save name", "Simpan nama"), "check");
+        apply.type = "submit";
+        const cancel = configAction(t("Cancel rename", "Batal ganti nama"), "x");
+        cancel.addEventListener("click", cancelConfigAction);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const next = cleanConfigName(editor.value);
+          if (next === config) return cancelConfigAction();
+          if (!next || configs.has(next)) {
+            error.textContent = next ? t("Name already in use. Try another.", "Nama sudah dipakai. Coba nama lain.") : t("Enter a name.", "Masukkan nama.");
+            editor.setAttribute("aria-invalid", "true");
+            editor.focus();
+            return;
+          }
+          configs.set(next, configs.get(config));
+          configs.delete(config);
+          refreshConfigs(configList.value === config ? next : configList.value, next);
+          status.textContent = t(`Renamed ${config} to ${next}.`, `Nama ${config} diganti menjadi ${next}.`);
+        });
+        form.append(editor, apply, cancel, error);
+        item.replaceChildren(form);
+        editor.select();
+      });
+      remove.addEventListener("click", () => {
+        beginAction(remove);
+        const confirm = element("button", "demo-config-confirm", t("Delete?", "Hapus?"));
+        confirm.type = "button";
+        confirm.setAttribute("aria-label", `${confirm.textContent} ${config}`);
+        confirm.addEventListener("keydown", (event) => { if (event.repeat && event.key === "Enter") event.preventDefault(); });
+        confirm.addEventListener("click", () => {
+          configs.delete(config);
+          configList.summary.focus();
+          refreshConfigs();
+          status.textContent = t(`Deleted ${config}.`, `${config} dihapus.`);
+        });
+        item.replaceChildren(pick, confirm);
+        confirm.focus();
+        timeout = setTimeout(cancelConfigAction, 3000);
+      });
+      return item;
+    }
+    function refreshConfigs(selected = configList.value, focusName) {
+      cancelConfigAction?.();
+      configList.value = configs.has(selected) ? selected : "";
+      configList.display.textContent = configList.value || (configs.size ? t("Select a config", "Pilih konfigurasi") : t("No configs yet", "Belum ada konfigurasi"));
+      configList.display.classList.toggle("demo-config-empty-value", !configList.value);
+      configList.list.replaceChildren(configList.list.firstElementChild);
+      if (!configs.size) configList.list.append(configEmpty);
+      for (const config of [...configs.keys()].sort((a, b) => a.localeCompare(b, currentLanguage))) {
+        const item = configRow(config);
+        configList.list.append(item);
+        if (config === focusName) item.querySelector(".demo-option").focus();
+      }
+    }
+    configList.group.addEventListener("toggle", () => { if (!configList.group.open) cancelConfigAction?.(); });
     refreshConfigs();
     toggle.addEventListener("change", () => {
       const on = toggle.checked;
@@ -697,8 +800,12 @@
     });
     binding.addEventListener("blur", () => { binding.textContent = binding.dataset.key; binding.removeAttribute("data-listening"); });
     create.addEventListener("click", () => {
-      const config = configName.value.trim();
-      if (!config || configs.has(config)) { status.textContent = t("Enter a new config name.", "Masukkan nama konfigurasi baru."); return; }
+      const config = cleanConfigName(configName.value);
+      if (!config || configs.has(config)) {
+        status.textContent = config ? t("Name already in use. Try another.", "Nama sudah dipakai. Coba nama lain.") : t("Enter a config name.", "Masukkan nama konfigurasi.");
+        configName.focus();
+        return;
+      }
       configs.set(config, capture());
       refreshConfigs(config);
       configName.value = "";
@@ -777,7 +884,7 @@
       reopen.hidden = true;
       collapse.focus();
     });
-    const caption = element("figcaption", "demo-caption", t("Interactive preview of the live arod layout. Scroll inside to try inputs, folders, configs, and themes. Settings reset when you leave this page; no Roblox connection.", "Pratinjau interaktif tata letak arod. Gulir di dalam jendela untuk mencoba input, folder, konfigurasi, dan tema. Pengaturan direset saat meninggalkan halaman ini; tidak terhubung ke Roblox."));
+    const caption = element("figcaption", "demo-caption", t("This preview runs in your browser without connecting to Roblox. Settings reset when you leave the page.", "Pratinjau ini berjalan di browser tanpa terhubung ke Roblox. Pengaturan hilang saat kamu meninggalkan halaman."));
     updateSpeed();
     frame.dataset.previewTheme = theme.value;
     frame.append(header, controls);
@@ -891,13 +998,12 @@
     }
     previewVisibility.disconnect();
     article.replaceChildren();
-    const crumb = element("p", "breadcrumb");
-    crumb.append(document.createTextNode("arod UI / "), document.createTextNode(text(pageData.group)));
-    const heading = element("h1", "", pageData.title);
+    const landingOverview = pageData.id === "getting-started" && pageData.sections[0]?.preview ? pageData.sections[0] : null;
+    const heading = element("h1", "", landingOverview?.headline || pageData.title);
     heading.tabIndex = -1;
     const description = element("p", "page-description", pageData.description);
-    const landingOverview = pageData.id === "getting-started" && pageData.sections[0]?.preview ? pageData.sections[0] : null;
-    article.append(crumb, landingOverview ? renderLandingHero(landingOverview, heading, description) : heading, ...(landingOverview ? [] : [description]));
+    if (landingOverview) article.append(renderLandingHero(landingOverview, heading, description));
+    else article.append(element("p", "breadcrumb", `arod UI / ${text(pageData.group)}`), heading, description);
     if (route.invalid) {
       const message = element("p", "note", t(`That page or section could not be found. Showing ${text(pageData.title)} instead.`, `Halaman atau bagian tersebut tidak ditemukan. Menampilkan ${text(pageData.title)}.`));
       message.setAttribute("role", "status");
@@ -906,7 +1012,7 @@
     for (const item of pageData.sections.slice(landingOverview ? 1 : 0)) article.append(renderSection(item, pageData));
     renderContents(pageData);
     setupPreviousNext(route.pageIndex);
-    document.title = `${text(pageData.title)} | arod UI`;
+    document.title = `${heading.textContent} | arod UI`;
     for (const link of document.querySelectorAll("[data-page-link]")) {
       if (link.dataset.pageLink === pageData.id) {
         link.setAttribute("aria-current", "page");
@@ -948,7 +1054,7 @@
       [".source-link", t("Source on GitHub", "Sumber di GitHub"), "aria-label"],
       [".sidebar", t("Documentation sidebar", "Panel dokumentasi"), "aria-label"],
       ["#documentation-navigation", t("Documentation", "Dokumentasi"), "aria-label"],
-      [".sidebar-note", t("Made for the details.", "Perhatikan setiap detail.")],
+      [".sidebar-note", t("Read arod.luau on GitHub", "Lihat arod.luau di GitHub")],
       [".page-navigation", t("Documentation pages", "Halaman dokumentasi"), "aria-label"],
       [".article-footer span:first-child", t("Source-checked API reference", "Referensi API diperiksa dari sumber")],
       [".article-footer span:nth-child(2)", t("arod UI · Documentation", "arod UI · Dokumentasi")],
@@ -1054,7 +1160,7 @@
       for (const part of item.sections) {
         const copy = typeof part.code === "string" && docs[part.code] ? docs[part.code] : part.code || "";
         const tableText = part.table ? [...part.table.headers, ...part.table.rows.flat()].map(text).join(" ") : "";
-        const index = [item.title, item.group, item.description, part.title, ...(part.body || []), ...(part.bullets || []), part.note || "", tableText, copy]
+        const index = [item.title, item.group, item.description, part.headline, part.title, ...(part.body || []), ...(part.bullets || []), part.note || "", tableText, copy]
           .map(text).join(" ").toLowerCase();
         if (terms.every((term) => index.includes(term))) matches.push({ page: item, section: part });
       }

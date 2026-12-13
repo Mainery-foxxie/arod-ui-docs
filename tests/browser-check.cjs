@@ -56,6 +56,8 @@ function startServer(root) {
 
 async function main() {
   const { chromium } = loadPlaywright();
+  const intro = "Build Roblox menus in Luau";
+  const introId = "Buat menu Roblox dengan Luau";
   const vercelConfig = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"));
   assert.equal(vercelConfig.outputDirectory, "public", "Vercel publishes the static site directory");
   assert.equal(fs.existsSync(path.join(__dirname, "..", vercelConfig.outputDirectory, "index.html")), true, "the Vercel output directory contains the site entry point");
@@ -79,8 +81,16 @@ async function main() {
     return route.fulfill({ status: discordHttpStatus, json: discordPayload });
   });
   try {
+    const plain = await browser.newPage({ javaScriptEnabled: false });
+    await plain.goto(origin, { waitUntil: "domcontentloaded" });
+    const initialArticle = await plain.locator("#article").innerText();
+    for (const topic of [/Roblox/, /Luau/, /themes/i, /folders/i, /global search/i, /file APIs/i]) {
+      assert.match(initialArticle, topic, "the introduction explains the library before scripts run");
+    }
+    assert.doesNotMatch(initialArticle, /loading the docs/i);
+    await plain.close();
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: "Getting started" }).waitFor();
+    await page.getByRole("heading", { name: intro }).waitFor();
 
     const mainCount = await page.getByRole("main").count();
     assert.equal(mainCount, 1, "the page has one main landmark");
@@ -103,7 +113,7 @@ async function main() {
     assert.equal(await community.locator('[data-discord-count="offline"]').innerText(), "1,248", "offline members exclude the online count");
     assert.equal(await community.locator(".community-icon").evaluate((image) => image.complete && image.naturalWidth > 0), true, "the verified server icon loads from the site");
     await page.locator('[data-page-link="getting-started"]').click();
-    await page.getByRole("heading", { name: "Getting started", exact: true }).waitFor();
+    await page.getByRole("heading", { name: intro, exact: true }).waitFor();
     assert.equal(await community.isVisible(), false, "leaving support removes the Discord panel from the article");
 
     const languageButton = page.locator(".language-toggle");
@@ -113,8 +123,9 @@ async function main() {
     assert.equal(await page.locator(".code-line-numbers").first().textContent(), "1", "single-line snippets start at line one");
     await languageButton.click();
     assert.equal(await page.locator("html").getAttribute("lang"), "id", "Indonesian sets the document language");
-    assert.equal(await page.locator("main h1").innerText(), "Mulai di sini", "the introduction is translated");
-    assert.match(await page.locator(".page-description").innerText(), /antarmuka Roblox/, "article prose is translated");
+    assert.equal(await page.locator("main h1").innerText(), introId, "the introduction is translated");
+    assert.match(await page.locator(".page-description").innerText(), /pencarian global/, "article prose is translated");
+    assert.equal(await page.locator('[data-page-link="getting-started"]').innerText(), "Mulai di sini", "the sidebar keeps its short label");
     assert.equal(await page.locator('[data-page-link="windows"]').innerText(), "Jendela", "navigation is translated");
     assert.equal(await page.locator(".language-luau").first().textContent(), originalCode, "language changes preserve Luau exactly");
     await page.locator('[data-page-link="discord-support"]').click();
@@ -130,12 +141,12 @@ async function main() {
     assert.match(await page.locator(".reference-table").innerText(), /Batas bawah/, "reference descriptions are translated");
     await languageButton.click();
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    assert.equal(await page.locator("main h1").innerText(), "Getting started", "readers can return to English");
+    assert.equal(await page.locator("main h1").innerText(), intro, "readers can return to English");
 
     const landingHero = page.locator(".landing-hero");
     assert.equal(await landingHero.count(), 1, "the landing page has one dedicated hero");
     assert.equal(await page.locator(".landing-hero#overview").count(), 1, "the overview anchor remains stable on the landing hero");
-    assert.equal(await landingHero.locator("h1").innerText(), "Getting started", "the landing hero keeps the page heading");
+    assert.equal(await landingHero.locator("h1").innerText(), intro, "the landing hero keeps the page heading");
     assert.equal(await landingHero.locator(".demo-preview").count(), 1, "the landing hero reuses the interactive product preview");
     const desktopHero = await landingHero.evaluate((hero) => {
       const copy = hero.querySelector(".landing-copy").getBoundingClientRect();
@@ -309,6 +320,21 @@ async function main() {
     await phone.locator(".demo-folder > summary").tap();
     await phone.getByText("Kontrol tambahan", { exact: true }).tap();
     assert.equal(await phone.getByRole("switch", { name: "Kontrol tambahan", checked: true }).count(), 1, "tapping the Indonesian folder label turns its switch on");
+    await phone.locator("#demo-config-name").fill("mn");
+    await phone.locator("[data-demo-create]").tap();
+    const phoneConfigs = phone.locator(".demo-config-list");
+    await phoneConfigs.locator("summary").tap();
+    await phoneConfigs.getByRole("button", { name: "mn", exact: true }).waitFor();
+    assert.equal(await phoneConfigs.getByRole("button").count(), 3, "a saved row has separate pick, rename and delete buttons");
+    assert.ok(await phoneConfigs.locator("fieldset").evaluate((list) => list.scrollWidth <= list.clientWidth &&
+      [...list.querySelectorAll("button")].every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 44)), "the actions fit at 200% and remain tappable");
+    await phoneConfigs.getByRole("button", { name: "Ganti nama mn" }).tap();
+    await phoneConfigs.getByRole("textbox").fill("Malam");
+    await phoneConfigs.getByRole("button", { name: "Simpan nama" }).tap();
+    assert.match(await phoneConfigs.locator("summary").innerText(), /Malam/, "tapping the check saves the new name");
+    await phoneConfigs.getByRole("button", { name: "Hapus Malam" }).tap();
+    await phoneConfigs.getByText("Hapus?", { exact: true }).tap();
+    assert.ok(await phoneConfigs.getByText(/Belum ada konfigurasi\./).isVisible(), "confirming the last deletion restores the empty list");
     await phone.close();
 
     await page.setViewportSize({ width: 360, height: 800 });
@@ -344,7 +370,7 @@ async function main() {
     assert.ok(faviconLinks.some((link) => link.href === "./favicon.png" && link.type === "image/png"), "a raster favicon fallback is declared");
     const faviconImages = await page.evaluate((links) => Promise.all(links.map((href) => new Promise((resolve) => { const image = new Image(); image.onload = () => resolve({ href, width: image.naturalWidth, height: image.naturalHeight }); image.onerror = () => resolve({ href, width: 0, height: 0 }); image.src = href; }))), faviconLinks.map((link) => link.href));
     assert.ok(faviconImages.some((image) => image.href.endsWith("/favicon.png") && image.width > 0 && image.height > 0), "the raster favicon loads");
-    assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), "arod UI docs", "Open Graph title is explicit");
+    assert.equal(await page.locator('meta[property="og:title"]').getAttribute("content"), `${intro} | arod UI`, "the share title identifies the library and language");
     assert.equal(await page.locator('meta[property="og:url"]').getAttribute("content"), "https://arod-ui-docslol.vercel.app/", "Open Graph URL is canonical");
     assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image", "Twitter uses the large share card");
     const shareImageUrl = new URL(await page.locator('meta[property="og:image"]').getAttribute("content"));
@@ -625,7 +651,7 @@ async function main() {
     const codeByPage = new Map();
     assert.ok(count >= 12, `at least 12 API pages are available; found ${count}`);
     for (let index = 0; index < count; index += 1) {
-      const title = await links.nth(index).innerText();
+      const title = await links.nth(index).getAttribute("data-page-link") === "getting-started" ? intro : await links.nth(index).innerText();
       await links.nth(index).click();
       await page.waitForFunction((expected) => document.querySelector("main h1")?.textContent === expected, title);
       assert.equal(await page.locator("main h1").innerText(), title, `navigation opens ${title}`);
@@ -637,7 +663,7 @@ async function main() {
     for (let index = 0; index < count; index += 1) {
       const link = links.nth(index);
       const id = await link.getAttribute("data-page-link");
-      const title = await link.innerText();
+      const title = id === "getting-started" ? introId : await link.innerText();
       await link.click();
       await page.waitForFunction((expected) => document.querySelector("main h1")?.textContent === expected, title);
       assert.deepEqual(await page.locator(".language-luau").allTextContents(), codeByPage.get(id), `Indonesian leaves ${id} code unchanged`);
@@ -649,9 +675,9 @@ async function main() {
     await page.goto(`${origin}#toggles/toggle-method`, { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("#toggle-method").count(), 1, "deep links render section targets");
     await page.goto(`${origin}#unknown-page/missing`, { waitUntil: "domcontentloaded" });
-    assert.equal(await page.locator("main h1").innerText(), "Getting started", "unknown routes recover to the introduction");
+    assert.equal(await page.locator("main h1").innerText(), intro, "unknown routes recover to the introduction");
     await page.evaluate(() => { location.hash = "#%"; });
-    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Getting started");
+    await page.getByRole("heading", { name: intro }).waitFor();
 
     await page.goto(`${origin}#discord-support`, { waitUntil: "domcontentloaded" });
     for (const response of [
@@ -676,7 +702,7 @@ async function main() {
     await page.reload({ waitUntil: "domcontentloaded" });
 
     await page.goto(origin, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Getting started");
+    await page.getByRole("heading", { name: intro }).waitFor();
     const desktop = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
       scroll: document.documentElement.scrollWidth,
@@ -884,6 +910,29 @@ async function main() {
       await page.locator("[data-demo-create]").click();
       await choose(configPicker, "Evening");
       assert.match(await team.locator("summary").innerText(), /Sky/, "picking a config does not load it");
+      const configAction = (name) => configPicker.getByRole("button", { name, exact: true });
+      const editor = configPicker.getByRole("textbox");
+      await configPicker.locator("summary").press("Enter");
+      await configAction("Rename Evening").press("Enter");
+      assert.equal(await editor.inputValue(), "Evening");
+      await editor.fill("Morning.json");
+      await editor.press("Enter");
+      assert.equal(await editor.getAttribute("aria-invalid"), "true", "a duplicate name cannot replace an existing config");
+      await editor.press("Escape");
+      assert.ok(await configAction("Rename Evening").evaluate((button) => button === document.activeElement), "Escape cancels the edit and returns to its pencil");
+      await configAction("Rename Evening").click();
+      await editor.fill(" Night.json");
+      await editor.press("Enter");
+      assert.equal(await configPicker.locator("[aria-current]").innerText(), "Night", "selection follows the renamed row after sorting");
+      await configAction("Delete Morning").click();
+      await configPicker.getByText("Delete?", { exact: true }).waitFor();
+      await configAction("Delete Morning").waitFor({ timeout: 4500 });
+      assert.ok(await configAction("Morning").isVisible(), "the first X expires without deleting the config");
+      await configAction("Delete Morning").press("Enter");
+      await page.keyboard.press("Enter");
+      assert.equal(await configAction("Morning").count(), 0, "a second press confirms deletion");
+      assert.equal(await configPicker.locator("[aria-current]").innerText(), "Night", "deleting another config leaves the selection alone");
+      await configPicker.locator("summary").press("Escape");
       await page.locator("#demo-speed").fill("60");
       await page.locator("[data-demo-load]").click();
       assert.equal(await previewSlider.inputValue(), "52", "loading a config restores the typed speed");
@@ -965,7 +1014,7 @@ async function main() {
       await blockedPage.locator(".theme-toggle").click();
       await blockedPage.locator(".language-toggle").click();
       assert.equal(await blockedPage.locator("html").getAttribute("data-theme"), "sakura", "theme switching works with storage blocked");
-      assert.equal(await blockedPage.locator("main h1").innerText(), "Mulai di sini", "translation works with storage and fonts blocked");
+      assert.equal(await blockedPage.locator("main h1").innerText(), introId, "translation works with storage and fonts blocked");
       assert.equal(await blockedPage.locator(".community-section").isVisible(), false, "ordinary pages also omit Discord when optional services are blocked");
       await blockedPage.goto(`${origin}#discord-support`, { waitUntil: "domcontentloaded" });
       await blockedPage.locator(".community-section").waitFor({ state: "visible" });
@@ -991,7 +1040,7 @@ async function main() {
       await blockedPage.evaluate(() => { document.documentElement.style.fontSize = "200%"; scrollTo(0, 0); });
       await blockedPage.locator(".menu-button").tap();
       await blockedPage.locator('[data-page-link="getting-started"]').tap({ timeout: 3000 });
-      await blockedPage.getByRole("heading", { level: 1, name: "Mulai di sini", exact: true }).waitFor();
+      await blockedPage.getByRole("heading", { level: 1, name: introId, exact: true }).waitFor();
       await blockedContext.close();
 
       assert.deepEqual(errors, [], "interactions run without uncaught JavaScript errors");
@@ -1001,11 +1050,11 @@ async function main() {
       localPage.on("pageerror", (error) => localErrors.push(error.message));
       await localPage.route(discordApi, (route) => route.abort());
       await localPage.goto(pathToFileURL(path.join(__dirname, "..", "public", "index.html")).href, { waitUntil: "domcontentloaded" });
-      await localPage.getByRole("heading", { name: "Getting started" }).waitFor();
+      await localPage.getByRole("heading", { name: intro }).waitFor();
       assert.ok(await localPage.locator("[data-page-link]").count() >= 16, "the documentation scripts also load from local files");
       assert.equal(await localPage.locator(".brand-logo").evaluate((node) => node.complete && node.naturalWidth === 223 && parseFloat(getComputedStyle(node).width) < 40), true, "the relative logo and stylesheet load locally");
       await localPage.locator(".language-toggle").click();
-      assert.equal(await localPage.locator("main h1").innerText(), "Mulai di sini", "local-file language switching works");
+      assert.equal(await localPage.locator("main h1").innerText(), introId, "local-file language switching works");
       await localPage.locator(".theme-toggle").click();
       assert.equal(await localPage.locator("html").getAttribute("data-theme"), "sakura", "local-file theme switching works");
       await localPage.locator(".language-toggle").click();
