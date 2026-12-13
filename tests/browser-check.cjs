@@ -232,6 +232,12 @@ async function main() {
         labels.filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent));
       assert.deepEqual(overlaps, [], `${lang} labels fit beside or above controls at 200% text`);
     }
+    const phoneTools = phone.locator(".demo-tools");
+    await phoneTools.locator("summary").tap();
+    await phoneTools.getByText("Lentera", { exact: true }).tap();
+    await phoneTools.getByText("Peta", { exact: true }).tap();
+    assert.match(await phoneTools.locator("summary").innerText(), /Lentera, Peta/, "two taps select two tools in order in Indonesian");
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320, "expanded tools fit on a narrow phone at 200% text");
     await phone.close();
 
     await page.setViewportSize({ width: 360, height: 800 });
@@ -329,14 +335,36 @@ async function main() {
     assert.equal(await showcase.locator(".demo-title-mark use").getAttribute("href"), "#icon-shield", "the preview uses the library's shield icon");
     assert.equal(await showcase.locator("[data-demo-toggle]").getAttribute("aria-checked"), "false", "Sprint begins off as in the supplied script");
     assert.equal(await showcase.locator("#demo-speed").inputValue(), "16", "speed begins at the script's registered default");
-    assert.equal(await showcase.locator("#demo-tools").isVisible(), false, "Tools starts compact until its summary is opened");
-    assert.equal(await showcase.locator("#demo-configs").inputValue(), "", "the config manager starts empty until a config is created");
+    const team = showcase.locator(".demo-team");
+    const tools = showcase.locator(".demo-tools");
+    const theme = showcase.locator(".demo-theme");
+    const configPicker = showcase.locator(".demo-config-list");
+    const choose = async (picker, name) => {
+      await picker.locator("summary").click();
+      await picker.getByRole("button", { name, exact: true }).click();
+      assert.equal(await picker.evaluate((el) => el.open), false, `${name} closes its picker`);
+    };
+    assert.match(await team.locator("summary").innerText(), /Select\.\.\./, "Team starts with no preselected option");
+    assert.equal(await tools.evaluate((el) => el.open), false, "Tools starts compact");
+    const beforeOpen = await tools.evaluate((el) => el.offsetTop);
+    await team.locator("summary").press("Enter");
+    await team.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    assert.deepEqual(await team.getByRole("button").allTextContents(), ["Rose", "Mint", "Sky"], "Team shows the original choices in the window");
+    assert.ok(await tools.evaluate((el) => el.offsetTop) >= beforeOpen + 88, "the open Team list pushes Tools down inside the preview");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    assert.match(await team.locator("summary").innerText(), /Rose/, "keyboard selection updates the Team header");
+    assert.equal(await team.locator("summary").evaluate((el) => el === document.activeElement && !el.parentElement.open), true, "a single pick restores focus to its closed header");
+    await page.keyboard.press("Tab");
+    assert.equal(await tools.locator("summary").evaluate((el) => el === document.activeElement), true, "Tab skips options while Team is closing");
+    assert.match(await configPicker.locator("summary").innerText(), /no configs yet/i, "the config manager starts empty");
     assert.equal(await showcase.locator(".demo-config-list > summary").count(), 1, "the empty Configs picker can expand like the live reference");
     await showcase.locator(".demo-config-list > summary").press("Enter");
+    await showcase.locator(".demo-config-empty").waitFor({ state: "visible" });
     assert.match(await showcase.locator(".demo-config-empty").innerText(), /no configs yet.*name one above.*create/is, "opening an empty Configs picker explains how to create one");
     assert.equal(await showcase.locator(".demo-config-empty").isVisible(), true, "the empty Configs guidance is visible inside the expanded picker");
     await showcase.locator(".demo-config-list > summary").press("Enter");
-    assert.equal(await showcase.locator(".demo-config-empty").isVisible(), false, "the empty Configs guidance collapses again with the keyboard");
+    await showcase.locator(".demo-config-empty").waitFor({ state: "hidden" });
     await showcase.locator("[data-demo-load]").click();
     assert.match(await page.locator("[data-demo-status]").innerText(), /pick a config/i, "loading an empty config list gives a useful message");
     await showcase.locator("[data-demo-save]").click();
@@ -354,16 +382,27 @@ async function main() {
       const label = document.createRange();
       label.selectNodeContents(node.querySelector('label[for="demo-name"]').lastChild);
       const input = node.querySelector("#demo-name").getBoundingClientRect();
-      return { selectedTools: node.querySelector("#demo-tools").selectedOptions.length, nameOverlaps: label.getBoundingClientRect().right > input.left };
+      return { selectedTools: node.querySelectorAll("#demo-tools :checked").length, nameOverlaps: label.getBoundingClientRect().right > input.left };
     }), { selectedTools: 0, nameOverlaps: false }, "the compact preview keeps the name label readable and starts Tools empty");
     const showcaseBackground = await showcase.evaluate((node) => getComputedStyle(node).backgroundColor);
     await themeButton.click();
-    await showcase.locator("#demo-theme").selectOption("Sakura");
+    await choose(theme, "Sakura");
     assert.equal(await showcase.evaluate((node) => getComputedStyle(node).backgroundColor), "rgb(255, 246, 250)", "Sakura changes the entire preview base to the real registered palette");
     assert.deepEqual(await showcase.locator(".demo-control").first().evaluate((node) => ({ surface: getComputedStyle(node).backgroundColor, text: getComputedStyle(node).color })), { surface: "rgb(255, 250, 252)", text: "rgb(69, 31, 49)" }, "Sakura recolors the control cards and text together");
+    await team.locator("summary").press("Enter");
+    await tools.locator("summary").press("Enter");
+    await page.mouse.move(0, 0);
+    assert.deepEqual(await showcase.locator(".demo-dropdown[open]").evaluateAll((groups) => groups.map((group) => {
+      const header = group.querySelector("summary");
+      const list = group.querySelector("fieldset");
+      return [header.offsetHeight, list.offsetHeight, getComputedStyle(header).backgroundColor, getComputedStyle(list).backgroundColor];
+    })), Array(2).fill([44, 88, "rgb(255, 250, 252)", "rgb(250, 230, 239)"]), "Team and Tools can stay open together with distinct Sakura headers and lists");
+    await tools.locator("summary").press("Enter");
+    await team.locator("summary").press("Enter");
     const contrastProblems = [];
-    for (const preset of ["Rose", "Crimson", "Ocean", "Sakura"]) {
-      await showcase.locator("#demo-theme").selectOption(preset);
+    for (const preset of ["Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Rose", "Colorful", "Rainbow", "Sakura"]) {
+      await choose(theme, preset);
+      assert.equal(await showcase.getAttribute("data-preview-theme"), preset, "the Theme choice applies to the preview");
       await showcase.getByRole("button", { name: "Close preview", exact: true }).hover();
       const ratios = await showcase.evaluate((node) => {
         const canvas = document.createElement("canvas");
@@ -382,7 +421,7 @@ async function main() {
           return (lighter + 0.05) / (darker + 0.05);
         }
         const result = {};
-        for (const [name, selector] of [["section", ".demo-section-title"], ["speed", ".demo-slider-value"], ["folder", ".demo-config-folder > summary"]]) {
+        for (const [name, selector] of [["section", ".demo-section-title"], ["speed", ".demo-slider-value"], ["folder", ".demo-config-folder > summary"], ["counter", ".demo-badge"]]) {
           const style = getComputedStyle(node.querySelector(selector));
           result[name] = ratio(style.color, style.backgroundColor);
         }
@@ -404,7 +443,7 @@ async function main() {
     await showcase.locator(".demo-content").evaluate((node) => { node.scrollTop = 0; });
     await page.mouse.move(0, 0);
     await showcase.screenshot({ path: path.join(require("node:os").tmpdir(), "opencode", "arod-preview-sakura.png"), animations: "disabled" });
-    await showcase.locator("#demo-theme").selectOption("Rose");
+    await choose(theme, "Rose");
     await showcase.locator(".demo-content").evaluate((node) => { node.scrollTop = 0; });
     assert.equal(await showcase.evaluate((node) => getComputedStyle(node).backgroundColor), showcaseBackground, "the product preview retains its dark palette across docs themes");
     await themeButton.click();
@@ -696,7 +735,7 @@ async function main() {
       const previewSlider = page.getByRole("slider", { name: "Walk speed" });
       await previewSlider.press("ArrowRight");
       assert.equal(await page.locator("[data-demo-speed]").innerText(), "17", "preview slider responds to the keyboard");
-      await page.locator("[data-demo-team]").selectOption("mint");
+      await choose(team, "Mint");
       assert.match(await page.locator("[data-demo-status]").innerText(), /Mint/, "preview select reports the chosen option");
       await page.locator("[data-demo-action]").click();
       assert.match(await page.locator("[data-demo-status]").innerText(), /Action 1/, "preview button responds to a click");
@@ -706,16 +745,26 @@ async function main() {
       await page.locator(".demo-keybind").click();
       await page.keyboard.press("g");
       assert.match(await page.locator(".demo-keybind").innerText(), /G/, "preview keybind accepts a replacement key");
-      await page.locator(".demo-tools summary").click();
-      await page.locator("#demo-tools").selectOption(["Map", "Compass", "Lantern"]);
-      assert.equal(await page.locator("#demo-tools option:checked").count(), 2, "preview multi-select enforces its two-option limit");
+      await tools.locator("summary").click();
+      const tool = (name) => tools.getByRole("checkbox", { name });
+      await tool("Lantern").click();
+      await tool("Compass").press("Space");
+      await tool("Map").click();
+      assert.equal(await tool("Map").isChecked(), false, "an extra pick cannot replace either selected tool");
+      assert.match(await tools.locator("summary").innerText(), /Lantern, Compass/, "Tools stays open and preserves selection order");
+      assert.match(await page.locator(".demo-status").innerText(), /deselect/i, "the limit explains how to change a pick");
+      await tool("Lantern").click();
+      await tool("Map").click();
+      assert.equal(await tools.locator(".demo-badge").innerText(), "2/2");
+      await page.keyboard.press("Escape");
+      assert.equal(await tools.locator("summary").evaluate((el) => el === document.activeElement && !el.parentElement.open), true, "Escape closes Tools and returns focus");
       await page.locator(".demo-folder summary").click();
       assert.equal(await page.locator(".demo-folder").getAttribute("open"), "", "preview Advanced folder expands");
       await page.locator("#demo-config-name").fill("Evening");
       await page.locator("[data-demo-create]").click();
-      assert.equal(await page.locator("#demo-configs").inputValue(), "Evening", "preview config creation selects the new config");
+      assert.match(await configPicker.locator("summary").innerText(), /Evening/, "preview config creation selects the new config");
       await page.getByRole("button", { name: "Refresh configs", exact: true }).click();
-      assert.equal(await page.locator("#demo-configs").inputValue(), "Evening", "refreshing the list preserves the selected config");
+      assert.match(await configPicker.locator("summary").innerText(), /Evening/, "refreshing the list preserves the selected config");
       const autoLoad = page.getByRole("switch", { name: "Auto load config", exact: true });
       await autoLoad.press("Space");
       assert.equal(await autoLoad.isChecked(), true, "the Auto load switch keeps native keyboard behavior");
@@ -732,11 +781,24 @@ async function main() {
       await page.emulateMedia({ forcedColors: "none" });
       await page.locator("[data-demo-save]").click();
       assert.match(await page.locator("[data-demo-status]").innerText(), /saved for this preview/i, "the Save button receives its click in the tilted window");
+      await showcase.getByRole("button", { name: "Clear tools", exact: true }).click();
+      assert.match(await tools.locator("summary").innerText(), /0\/2/, "Clear tools resets the count");
+      await choose(team, "Sky");
+      await page.locator("#demo-config-name").fill("Morning");
+      await page.locator("[data-demo-create]").click();
+      await choose(configPicker, "Evening");
+      assert.match(await team.locator("summary").innerText(), /Sky/, "picking a config does not load it");
       await page.locator("#demo-speed").fill("60");
       await page.locator("[data-demo-load]").click();
       assert.equal(await page.locator("#demo-speed").inputValue(), "17", "preview config loading restores saved control values");
-      await page.locator("#demo-theme").selectOption("Ocean");
+      assert.match(await team.locator("summary").innerText(), /Mint/, "loading restores the Team selection");
+      assert.match(await tools.locator("summary").innerText(), /Compass, Map/, "loading restores Tools in pick order");
+      await choose(theme, "Ocean");
       assert.match(await page.locator("[data-demo-status]").innerText(), /Ocean/, "preview theme picker changes its own accent");
+      await theme.locator("summary").click();
+      await showcase.locator(".demo-config-folder > summary").click();
+      await showcase.locator(".demo-config-folder > summary").click();
+      assert.equal(await theme.evaluate((el) => el.open), false, "closing Configs folds its dropdowns");
       await page.locator(".demo-folder summary").click();
       await page.locator("#demo-search").fill("zzzzzz");
       assert.match(await page.locator(".demo-search-note").innerText(), /nothing found/i, "unmatched control search gives useful feedback");

@@ -397,21 +397,66 @@
       if (iconName) label.append(icon(iconName));
       label.append(document.createTextNode(labelText));
       wrapper.append(label, control);
-      if (control.matches("select:not([multiple])")) wrapper.classList.add("demo-select");
       searchable.push({ label: labelText, target });
       return wrapper;
     }
-    function select(id, options) {
-      const node = element("select");
-      node.id = id;
-      node.name = id;
-      for (const option of options) {
-        const [value, label] = Array.isArray(option) ? option : [option, option];
-        const item = element("option", "", label);
-        item.value = value;
-        node.append(item);
+    const unselected = t("Select...", "Pilih...");
+    function dropdown(id, label, iconName) {
+      const group = element("details", `demo-disclosure demo-dropdown ${id}`);
+      const summary = element("summary");
+      const display = element("span", "demo-drop-value", unselected);
+      const list = element("fieldset", "demo-options");
+      list.id = id;
+      list.append(element("legend", "visually-hidden", label));
+      summary.append(icon(iconName), element("span", "demo-select-heading", label), display);
+      group.append(summary, list);
+      searchable.push({ label, target: summary });
+      function close() {
+        group.open = false;
+        summary.focus();
       }
-      return node;
+      group.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && group.open) close();
+      });
+      group.addEventListener("toggle", () => {
+        if (!group.open || !group.offsetParent) return;
+        // Measure inside the scroller, independent of the window's tilt.
+        let top = group.offsetTop;
+        for (let parent = group.offsetParent; parent && parent !== controls; parent = parent.offsetParent) top += parent.offsetTop;
+        const bottom = top + summary.offsetHeight + list.offsetHeight + 8;
+        const target = Math.min(top - 4, bottom - controls.clientHeight);
+        if (target > controls.scrollTop) controls.scrollTop = target;
+      });
+      return { group, summary, display, list, close };
+    }
+    function singleDropdown(id, label, iconName, options, onPick) {
+      const picker = dropdown(id, label, iconName);
+      function set(value) {
+        picker.value = value;
+        picker.display.textContent = value || unselected;
+        for (const item of picker.list.elements) {
+          if (item.value === value) item.setAttribute("aria-current", "true");
+          else item.removeAttribute("aria-current");
+        }
+      }
+      function setOptions(names) {
+        picker.list.replaceChildren(picker.list.firstElementChild);
+        for (const name of names) {
+          const item = element("button", "demo-option", name);
+          item.type = "button";
+          item.value = name;
+          item.append(icon("check"));
+          item.addEventListener("click", () => {
+            set(name);
+            picker.close();
+            onPick(name);
+          });
+          picker.list.append(item);
+        }
+      }
+      setOptions(options);
+      set("");
+      return Object.assign(picker, { set, setOptions });
     }
     controls.append(element("h3", "demo-section-title", t("Player", "Pemain")));
     const toggle = element("button", "demo-toggle");
@@ -434,22 +479,40 @@
     value.htmlFor = slider.id;
     value.dataset.demoSpeed = "";
     sliderGroup.append(slider, value);
-    const choice = select("demo-team", [["rose", "Rose"], ["mint", "Mint"], ["sky", "Sky"]]);
-    choice.dataset.demoTeam = "";
-    const tools = select("demo-tools", [["Map", t("Map", "Peta")], ["Compass", t("Compass", "Kompas")], ["Lantern", t("Lantern", "Lentera")]]);
-    tools.multiple = true;
-    tools.selectedIndex = -1;
-    tools.size = 3;
-    const toolsGroup = element("details", "demo-tools demo-disclosure");
-    const toolsSummary = element("summary");
-    const toolsHeading = element("span", "demo-select-heading", t("Tools", "Alat"));
-    const toolsValue = element("span", "demo-tools-value");
-    const toolsCount = element("span", "demo-badge");
-    toolsSummary.append(icon("briefcase"), toolsHeading, toolsValue, toolsCount);
-    const toolsLabel = element("label", "visually-hidden", t("Tools · choose up to 2", "Alat · pilih maks. 2"));
-    toolsLabel.htmlFor = tools.id;
-    toolsGroup.append(toolsSummary, toolsLabel, tools);
-    searchable.push({ label: t("Tools", "Alat"), target: tools });
+    const choice = singleDropdown("demo-team", t("Team", "Tim"), "users", ["Rose", "Mint", "Sky"], (team) => {
+      status.textContent = `${t("Team", "Tim")}: ${team}.`;
+    });
+    choice.summary.dataset.demoTeam = "";
+    const tools = dropdown("demo-tools", t("Tools", "Alat"), "briefcase");
+    const toolsCount = element("span", "demo-badge", "0/2");
+    tools.summary.append(toolsCount);
+    tools.list.firstElementChild.textContent = t("Tools, choose up to 2", "Alat, pilih maksimal 2");
+    let selectedTools = new Set();
+    function updateTools() {
+      tools.display.textContent = [...selectedTools].join(", ") || unselected;
+      toolsCount.textContent = `${selectedTools.size}/2`;
+      for (const item of tools.list.elements) item.checked = selectedTools.has(item.value);
+    }
+    for (const tool of [t("Map", "Peta"), t("Compass", "Kompas"), t("Lantern", "Lentera")]) {
+      const label = element("label", "demo-option", tool);
+      const input = element("input");
+      input.type = "checkbox";
+      input.value = tool;
+      input.addEventListener("change", () => {
+        if (input.checked && selectedTools.size >= 2) {
+          input.checked = false;
+          toolsCount.animate([{ backgroundColor: "#ae203c", color: "white", offset: 0 }, { backgroundColor: "#ae203c", color: "white", offset: 0.75 }], 520);
+          status.textContent = t("Deselect a tool to pick another.", "Batalkan pilihan satu alat untuk memilih yang lain.");
+          return;
+        }
+        if (input.checked) selectedTools.add(tool);
+        else selectedTools.delete(tool);
+        updateTools();
+        status.textContent = t(`${selectedTools.size} of 2 tools selected.`, `${selectedTools.size} dari 2 alat dipilih.`);
+      });
+      label.append(input);
+      tools.list.append(label);
+    }
     const actions = element("div", "demo-actions");
     const runButton = button(t("Run action", "Jalankan aksi"), "play");
     runButton.dataset.demoAction = "";
@@ -457,7 +520,7 @@
     actions.append(runButton, clearTools);
     const speedRow = row(t("Walk speed", "Kecepatan berjalan"), sliderGroup, "", slider);
     speedRow.classList.add("demo-slider");
-    controls.append(row("Sprint", toggle, "zap"), speedRow, row(t("Team", "Tim"), choice, "users"), toolsGroup);
+    controls.append(row("Sprint", toggle, "zap"), speedRow, choice.group, tools.group);
 
     controls.append(element("h3", "demo-section-title", t("Inputs", "Input")));
     const name = element("input");
@@ -491,8 +554,13 @@
     const configSummary = element("summary");
     configSummary.append(icon("save"), document.createTextNode(t("Configs", "Konfigurasi")));
     const configBody = element("div", "demo-folder-content");
-    const theme = select("demo-theme", ["Rose", "Crimson", "Ocean", "Sakura"]);
-    configBody.append(row(t("Theme", "Tema"), theme, "palette"));
+    const themes = ["Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Rose", "Colorful", "Rainbow", "Sakura"];
+    const theme = singleDropdown("demo-theme", t("Theme", "Tema"), "palette", themes, (preset) => {
+      frame.dataset.previewTheme = preset;
+      status.textContent = `${t("Preview theme", "Tema pratinjau")}: ${preset}.`;
+    });
+    theme.set("Rose");
+    configBody.append(theme.group);
     configFolder.append(configSummary, configBody);
     controls.append(folder, configFolder);
 
@@ -508,24 +576,19 @@
     const configNameLabel = element("label", "visually-hidden", t("New config", "Konfigurasi baru"));
     configNameLabel.htmlFor = configName.id;
     createRow.append(configNameLabel, configName, create);
-    const configList = select("demo-configs", []);
-    configList.size = 2;
     const configListRow = element("div", "demo-config-picker");
-    const configDisclosure = element("details", "demo-config-list demo-disclosure");
-    const configListSummary = element("summary");
-    const configValue = element("span", "demo-config-value");
-    configListSummary.append(icon("folder"), element("span", "demo-select-heading", t("Configs", "Konfigurasi")), configValue);
-    const configListLabel = element("label", "visually-hidden", t("Saved configs", "Konfigurasi tersimpan"));
-    configListLabel.htmlFor = configList.id;
+    const configList = singleDropdown("demo-config-list", t("Configs", "Konfigurasi"), "folder", [], (config) => {
+      status.textContent = t(`Selected ${config}. Press Load selected to apply it.`, `${config} dipilih. Tekan Muat pilihan untuk menerapkannya.`);
+    });
+    configList.list.id = "demo-configs";
     const configEmpty = element("p", "demo-config-empty", t("No configs yet. Name one above and press Create.", "Belum ada konfigurasi. Beri nama di atas lalu tekan Buat konfigurasi."));
-    const configOptions = element("div", "demo-config-options");
-    configOptions.append(configListLabel, configEmpty, configList);
-    configDisclosure.append(configListSummary, configOptions);
-    searchable.push({ label: t("Configs", "Konfigurasi"), target: configListSummary });
+    configFolder.addEventListener("toggle", () => {
+      if (!configFolder.open) theme.group.open = configList.group.open = false;
+    });
     const refresh = button("", "refresh");
     refresh.classList.add("demo-config-refresh");
     refresh.setAttribute("aria-label", t("Refresh configs", "Segarkan konfigurasi"));
-    configListRow.append(configDisclosure, refresh);
+    configListRow.append(configList.group, refresh);
     const load = button(t("Load selected", "Muat pilihan"));
     load.dataset.demoLoad = "";
     const save = button(t("Save to selected", "Simpan ke pilihan"));
@@ -562,45 +625,23 @@
     controls.append(searchRow, searchNote, results);
 
     function capture() {
-      return { sprint: toggle.getAttribute("aria-checked"), speed: slider.value, team: choice.value, tools: [...tools.selectedOptions].map((option) => option.value), name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
+      return { sprint: toggle.getAttribute("aria-checked"), speed: slider.value, team: choice.value, tools: [...selectedTools], name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
     }
     function updateSpeed() {
       value.value = slider.value;
       slider.style.setProperty("--demo-progress", `${(slider.value - slider.min) / (slider.max - slider.min) * 100}%`);
     }
-    function repaint() {
-      updateSpeed();
-      frame.dataset.previewTheme = theme.value;
-      const selected = [...tools.selectedOptions];
-      toolsValue.textContent = selected.length ? selected.map((option) => option.textContent).join(", ") : t("Select…", "Pilih…");
-      toolsCount.textContent = `${selected.length}/2`;
-    }
     const configs = new Map();
     function refreshConfigs(selected = configList.value) {
-      const placeholder = element("option", "", configs.size ? t("Select a config", "Pilih konfigurasi") : t("No configs yet", "Belum ada konfigurasi"));
-      placeholder.value = "";
-      placeholder.disabled = true;
-      configList.replaceChildren(placeholder);
-      for (const name of configs.keys()) {
-        const option = element("option", "", name);
-        option.value = name;
-        configList.append(option);
+      configList.setOptions([...configs.keys()].sort((a, b) => a.localeCompare(b, currentLanguage)));
+      configList.set(selected);
+      if (!configs.size) {
+        configList.display.textContent = t("No configs yet", "Belum ada konfigurasi");
+        configList.list.append(configEmpty);
       }
-      configList.value = configs.has(selected) ? selected : "";
-      configList.disabled = configs.size === 0;
-      configList.hidden = configs.size === 0;
-      configList.size = Math.min(5, Math.max(2, configs.size));
-      configEmpty.hidden = configs.size > 0;
-      configValue.textContent = configList.value || placeholder.textContent;
-      configValue.classList.toggle("demo-config-empty-value", !configList.value);
+      configList.display.classList.toggle("demo-config-empty-value", !configs.size);
     }
     refreshConfigs();
-    configList.addEventListener("change", () => {
-      configValue.textContent = configList.value;
-      configValue.classList.remove("demo-config-empty-value");
-      configDisclosure.open = false;
-      configListSummary.focus();
-    });
     toggle.addEventListener("click", () => {
       const on = toggle.getAttribute("aria-checked") !== "true";
       toggle.setAttribute("aria-checked", String(on));
@@ -615,13 +656,7 @@
     });
     slider.addEventListener("change", reportSpeed);
     slider.addEventListener("pointercancel", reportSpeed);
-    choice.addEventListener("change", () => { status.textContent = `${t("Team", "Tim")}: ${choice.selectedOptions[0].textContent}.`; });
-    tools.addEventListener("change", () => {
-      [...tools.selectedOptions].slice(2).forEach((option) => { option.selected = false; });
-      repaint();
-      status.textContent = t(`${tools.selectedOptions.length} of 2 tools selected.`, `${tools.selectedOptions.length} dari 2 alat dipilih.`);
-    });
-    clearTools.addEventListener("click", () => { tools.selectedIndex = -1; repaint(); status.textContent = t("Selection cleared.", "Pilihan dihapus."); });
+    clearTools.addEventListener("click", () => { selectedTools.clear(); updateTools(); status.textContent = t("Selection cleared.", "Pilihan dihapus."); });
     runButton.addEventListener("click", () => { actionCount += 1; status.textContent = t(`Action ${actionCount} ran in this preview.`, `Aksi ${actionCount} dijalankan di pratinjau ini.`); });
     name.addEventListener("change", () => { status.textContent = `${t("Player name", "Nama pemain")}: ${name.value}.`; });
     binding.addEventListener("click", () => { binding.dataset.listening = ""; binding.textContent = t("Press a key…", "Tekan tombol…"); });
@@ -653,17 +688,18 @@
       if (!saved) { status.textContent = t("Pick a config first.", "Pilih konfigurasi terlebih dahulu."); return; }
       toggle.setAttribute("aria-checked", saved.sprint);
       slider.value = saved.speed;
-      choice.value = saved.team;
-      for (const option of tools.options) option.selected = saved.tools.includes(option.value);
+      choice.set(saved.team);
+      selectedTools = new Set(saved.tools);
       name.value = saved.name;
       binding.dataset.key = binding.textContent = saved.key;
-      theme.value = saved.theme;
+      theme.set(saved.theme);
       folderToggle.checked = saved.extra;
-      repaint();
+      frame.dataset.previewTheme = saved.theme;
+      updateSpeed();
+      updateTools();
       status.textContent = t("Loaded preview settings.", "Pengaturan pratinjau dimuat.");
     });
     autoLoad.addEventListener("change", () => { status.textContent = t("Auto load is illustrated here; preview settings are not kept after reload.", "Muat otomatis hanya ilustrasi; pengaturan pratinjau tidak disimpan setelah pemuatan ulang."); });
-    theme.addEventListener("change", () => { repaint(); status.textContent = `${t("Preview theme", "Tema pratinjau")}: ${theme.value}.`; });
     function updatePreviewSearch() {
       results.replaceChildren();
       const query = search.value.trim().toLowerCase();
@@ -679,7 +715,7 @@
         const path = item.path || (parent ? `arod UI › ${parent.querySelector("summary").textContent}` : "arod UI");
         go.append(element("span", "demo-result-path", path));
         go.addEventListener("click", () => {
-          for (let parent = item.target.closest("details"); parent; parent = parent.parentElement.closest("details")) parent.open = true;
+          if (parent) parent.open = true;
           item.target.focus();
         });
         result.append(go);
@@ -715,7 +751,8 @@
       collapse.focus();
     });
     const caption = element("figcaption", "demo-caption", t("Interactive preview of the live arod layout. Scroll inside to try inputs, folders, configs, and themes. Settings reset when you leave this page; no Roblox connection.", "Pratinjau interaktif tata letak arod. Gulir di dalam jendela untuk mencoba input, folder, konfigurasi, dan tema. Pengaturan direset saat meninggalkan halaman ini; tidak terhubung ke Roblox."));
-    repaint();
+    updateSpeed();
+    frame.dataset.previewTheme = theme.value;
     frame.append(header, controls);
     stage.append(frame);
     figure.append(stage, reopen, status, caption);
