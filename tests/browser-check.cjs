@@ -169,6 +169,10 @@ async function main() {
     assert.notEqual(await pose(), resting, "the focused title accepts arrow keys");
     await page.keyboard.up("ArrowRight");
     assert.equal(await pose(), resting, "releasing the key restores the resting angle");
+    const shortcutsAvailable = await grip.evaluate((node) => ["altKey", "ctrlKey", "metaKey", "shiftKey"].every((modifier) =>
+      node.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", [modifier]: true, bubbles: true, cancelable: true }))));
+    assert.ok(shortcutsAvailable, "the title leaves modified arrow shortcuts to the browser");
+    assert.equal(await pose(), resting, "modified arrows do not tilt the window");
 
     const speed = preview.locator("#demo-speed");
     await speed.hover();
@@ -208,6 +212,20 @@ async function main() {
     await phone.waitForFunction(() => getComputedStyle(document.querySelector(".demo-window")).transform === "none");
     await phone.locator("#demo-sprint").tap();
     assert.equal(await phone.locator("#demo-sprint").getAttribute("aria-checked"), "true", "a cancelled tilt leaves touch controls usable");
+    const phoneSpeed = phone.locator("#demo-speed");
+    await phoneSpeed.fill("67");
+    await phoneSpeed.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const range = await phoneSpeed.boundingBox();
+    const point = (fraction) => ({ x: range.x + range.width * fraction, y: range.y + range.height / 2 });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(0.6)] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(0.15)] });
+    const duringDrag = await phone.locator(".demo-status").innerText();
+    await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    const currentSpeed = await phoneSpeed.inputValue();
+    assert.notEqual(currentSpeed, "67", "the touch gesture changes the speed before cancellation");
+    assert.equal(await phone.locator("[data-demo-speed]").innerText(), currentSpeed, "the readout follows the cancelled drag");
+    assert.equal(await phone.locator(".demo-status").innerText(), `Walk speed: ${currentSpeed}.`, "cancelling a drag reports the current speed");
+    assert.doesNotMatch(duringDrag, /67/, "the previous speed clears as the thumb moves");
     for (const lang of ["en", "id"]) {
       if (lang === "id") await phone.locator(".language-toggle").tap();
       const overlaps = await phone.locator(".demo-title, .demo-control-label, .demo-select-heading").evaluateAll((labels) =>

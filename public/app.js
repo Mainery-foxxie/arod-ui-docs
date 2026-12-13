@@ -318,12 +318,13 @@
     });
     stage.addEventListener("pointerleave", () => { if (!start) reset(); });
     grip.addEventListener("keydown", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
       if (!direction) return;
       event.preventDefault();
       tilt(...direction, "key");
     });
-    grip.addEventListener("keyup", (event) => { if (event.key.startsWith("Arrow")) reset(); });
+    grip.addEventListener("keyup", (event) => { if (frame.dataset.tilt === "key" && event.key.startsWith("Arrow")) reset(); });
     grip.addEventListener("blur", () => { if (frame.dataset.tilt === "key") reset(); });
     grip.addEventListener("click", (event) => {
       if (dragged && event.detail) return;
@@ -605,8 +606,15 @@
       toggle.setAttribute("aria-checked", String(on));
       status.textContent = t(`Sprint is ${on ? "on" : "off"}.`, `Sprint ${on ? "aktif" : "nonaktif"}.`);
     });
-    slider.addEventListener("input", updateSpeed);
-    slider.addEventListener("change", () => { status.textContent = t(`Walk speed: ${slider.value}.`, `Kecepatan berjalan: ${slider.value}.`); });
+    function reportSpeed() {
+      status.textContent = t(`Walk speed: ${slider.value}.`, `Kecepatan berjalan: ${slider.value}.`);
+    }
+    slider.addEventListener("input", () => {
+      updateSpeed();
+      if (status.firstChild) status.textContent = "";
+    });
+    slider.addEventListener("change", reportSpeed);
+    slider.addEventListener("pointercancel", reportSpeed);
     choice.addEventListener("change", () => { status.textContent = `${t("Team", "Tim")}: ${choice.selectedOptions[0].textContent}.`; });
     tools.addEventListener("change", () => {
       [...tools.selectedOptions].slice(2).forEach((option) => { option.selected = false; });
