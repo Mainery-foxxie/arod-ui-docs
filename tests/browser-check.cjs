@@ -188,7 +188,22 @@ async function main() {
     await page.mouse.move(track.x + track.width - 4, track.y + track.height / 2, { steps: 6 });
     assert.equal(await pose(), trackAngle, "the track stays still while adjusting speed");
     await page.mouse.up();
-    assert.equal(await preview.locator("[data-demo-speed]").innerText(), "100", "the visible speed follows the thumb to the end");
+    const speedInput = preview.locator("[data-demo-speed]");
+    assert.equal(await speedInput.inputValue(), "100", "the speed field follows the thumb to the end");
+    await speedInput.click();
+    await page.keyboard.type("52");
+    await page.keyboard.press("Enter");
+    assert.equal(await speed.inputValue(), "52", "typing replaces the displayed speed and Enter moves the slider");
+    assert.equal(await page.locator(".demo-status").innerText(), "Walk speed: 52.");
+    await speedInput.fill("85");
+    await speedInput.press("Escape");
+    assert.equal(await speedInput.inputValue(), "52", "Escape cancels a speed edit");
+    for (const [entry, expected] of [["", "52"], ["8", "16"], ["150", "100"]]) {
+      await speedInput.fill(entry);
+      await speedInput.press("Tab");
+      assert.equal(await speed.inputValue(), expected, `leaving the speed field with '${entry}' keeps the slider in range`);
+      assert.equal(await speedInput.inputValue(), expected, "the field shows the applied speed");
+    }
     await page.mouse.move(0, 0);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await preview.locator(".demo-section-title").first().hover();
@@ -267,7 +282,7 @@ async function main() {
     await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
     const currentSpeed = await phoneSpeed.inputValue();
     assert.notEqual(currentSpeed, "67", "the touch gesture changes the speed before cancellation");
-    assert.equal(await phone.locator("[data-demo-speed]").innerText(), currentSpeed, "the readout follows the cancelled drag");
+    assert.equal(await phone.locator("[data-demo-speed]").inputValue(), currentSpeed, "the speed field follows the cancelled drag");
     assert.equal(await phone.locator(".demo-status").innerText(), `Walk speed: ${currentSpeed}.`, "cancelling a drag reports the current speed");
     assert.doesNotMatch(duringDrag, /67/, "the previous speed clears as the thumb moves");
     for (const lang of ["en", "id"]) {
@@ -280,6 +295,12 @@ async function main() {
     await phoneControls.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - innerHeight + 48));
     assert.deepEqual(await swipeUp(phoneControls), { page: true, list: false }, "switching language keeps the first swipe on the page");
     await phoneControls.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const phoneNumber = phone.getByRole("spinbutton", { name: /kecepatan berjalan/i });
+    await phoneNumber.tap();
+    await phone.keyboard.type("73");
+    await phone.locator(".demo-section-title").first().tap();
+    assert.equal(await phoneSpeed.inputValue(), "73", "tapping outside applies a typed speed on mobile");
+    assert.equal(await phone.locator(".demo-status").innerText(), "Kecepatan berjalan: 73.");
     await phoneTools.locator("summary").tap();
     await phoneTools.getByText("Lentera", { exact: true }).tap();
     await phoneTools.getByText("Peta", { exact: true }).tap();
@@ -796,7 +817,9 @@ async function main() {
       assert.match(await page.locator("[data-demo-status]").innerText(), /on/i, "preview announces the updated switch");
       const previewSlider = page.getByRole("slider", { name: "Walk speed" });
       await previewSlider.press("ArrowRight");
-      assert.equal(await page.locator("[data-demo-speed]").innerText(), "17", "preview slider responds to the keyboard");
+      assert.equal(await speedInput.inputValue(), "17", "preview slider responds to the keyboard");
+      await speedInput.fill("52");
+      await speedInput.press("Enter");
       await choose(team, "Mint");
       assert.match(await page.locator("[data-demo-status]").innerText(), /Mint/, "preview select reports the chosen option");
       await page.locator("[data-demo-action]").click();
@@ -863,7 +886,8 @@ async function main() {
       assert.match(await team.locator("summary").innerText(), /Sky/, "picking a config does not load it");
       await page.locator("#demo-speed").fill("60");
       await page.locator("[data-demo-load]").click();
-      assert.equal(await page.locator("#demo-speed").inputValue(), "17", "preview config loading restores saved control values");
+      assert.equal(await previewSlider.inputValue(), "52", "loading a config restores the typed speed");
+      assert.equal(await speedInput.inputValue(), "52", "the number field follows the restored slider");
       assert.match(await team.locator("summary").innerText(), /Mint/, "loading restores the Team selection");
       assert.match(await tools.locator("summary").innerText(), /Compass, Map/, "loading restores Tools in pick order");
       assert.ok(await extra.isChecked(), "loading restores the folder switch");

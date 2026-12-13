@@ -490,10 +490,16 @@
     slider.max = "100";
     slider.value = "16";
     const resetTilt = enablePreviewTilt(stage, frame, grip, slider);
-    const value = element("output", "demo-slider-value", "16");
-    value.htmlFor = slider.id;
-    value.dataset.demoSpeed = "";
-    sliderGroup.append(slider, value);
+    const speedLabel = t("Walk speed", "Kecepatan berjalan");
+    const speedInput = element("input", "demo-slider-value");
+    speedInput.type = "number";
+    speedInput.min = slider.min;
+    speedInput.max = slider.max;
+    speedInput.inputMode = "numeric";
+    speedInput.enterKeyHint = "done";
+    speedInput.setAttribute("aria-label", speedLabel);
+    speedInput.dataset.demoSpeed = "";
+    sliderGroup.append(speedInput, slider);
     const choice = singleDropdown("demo-team", t("Team", "Tim"), "users", ["Rose", "Mint", "Sky"], (team) => {
       status.textContent = `${t("Team", "Tim")}: ${team}.`;
     });
@@ -533,7 +539,7 @@
     runButton.dataset.demoAction = "";
     const clearTools = button(t("Clear tools", "Hapus alat"), "x");
     actions.append(runButton, clearTools);
-    const speedRow = row(t("Walk speed", "Kecepatan berjalan"), sliderGroup, "", slider);
+    const speedRow = row(speedLabel, sliderGroup, "", slider);
     speedRow.classList.add("demo-slider");
     controls.append(row("Sprint", toggle, "zap"), speedRow, choice.group, tools.group);
 
@@ -637,7 +643,7 @@
       return { sprint: String(toggle.checked), speed: slider.value, team: choice.value, tools: [...selectedTools], name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
     }
     function updateSpeed() {
-      value.value = slider.value;
+      speedInput.value = slider.value;
       slider.style.setProperty("--demo-progress", `${(slider.value - slider.min) / (slider.max - slider.min) * 100}%`);
     }
     const configs = new Map();
@@ -658,6 +664,19 @@
     function reportSpeed() {
       status.textContent = t(`Walk speed: ${slider.value}.`, `Kecepatan berjalan: ${slider.value}.`);
     }
+    speedInput.addEventListener("focus", () => speedInput.select());
+    speedInput.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      if (event.key === "Escape") speedInput.value = slider.value;
+      if (event.key === "Enter" || event.key === "Escape") speedInput.blur();
+    });
+    speedInput.addEventListener("blur", () => {
+      if (speedInput.value === slider.value) return;
+      // Let the range apply its limits and step only after the last digit is entered.
+      if (Number.isFinite(speedInput.valueAsNumber)) slider.valueAsNumber = speedInput.valueAsNumber;
+      updateSpeed();
+      reportSpeed();
+    });
     slider.addEventListener("input", () => {
       updateSpeed();
       if (status.firstChild) status.textContent = "";

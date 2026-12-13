@@ -995,7 +995,7 @@ h1 {
 .demo-control-label { display: flex; align-items: center; gap: 0.375rem; min-inline-size: 0; }
 .demo-control-label .demo-icon { color: var(--demo-muted); }
 
-.demo-window input:not([type="range"]):not([type="checkbox"]),
+.demo-window input:not([type="range"], [type="checkbox"], [type="number"]),
 .demo-window textarea {
   inline-size: 100%;
   min-inline-size: 0;
@@ -1030,14 +1030,22 @@ h1 {
 .demo-slider-value {
   grid-column: 2;
   grid-row: 1;
-  min-inline-size: 2.25rem;
-  padding: 0.1875rem;
+  appearance: textfield;
+  inline-size: 2.25rem;
+  min-block-size: 1.5rem;
+  padding: 0.125rem;
+  border: 1px solid var(--demo-border);
   border-radius: 0.25rem;
   background: var(--demo-surface2);
   color: var(--demo-accent-text);
-  font-size: 0.625rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+
+.demo-slider-value::-webkit-inner-spin-button { appearance: none; margin: 0; }
+
+@media (pointer: coarse) {
+  .demo-slider-value { min-inline-size: 44px; min-block-size: 44px; font-size: max(16px, 0.75rem); }
 }
 
 .demo-slider input[type="range"] {
@@ -1081,7 +1089,7 @@ h1 {
   .demo-control:has(.demo-switch:checked) .demo-icon { animation: demo-charge 320ms ease-out; }
   .demo-switch { transition: background-position 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease; }
   .demo-slider-value { transition: scale 120ms ease-out; }
-  .demo-slider:has(input:active) .demo-slider-value { scale: 1.12; }
+  .demo-slider:has(input[type="range"]:active) .demo-slider-value { scale: 1.12; }
   .demo-disclosure > summary .demo-arrow { transition: rotate 160ms ease-out; }
   /* Keep the hit area fixed while the contents press into the tilted face. */
   :is(.demo-button, .demo-title-action) > * { transition: scale 120ms ease-out; }
