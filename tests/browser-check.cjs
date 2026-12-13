@@ -196,9 +196,11 @@ async function main() {
     await page.mouse.move(0, 0);
     await page.emulateMedia({ reducedMotion: "no-preference" });
 
-    const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+    const phone = await browser.newPage({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true });
     await phone.goto(origin, { waitUntil: "domcontentloaded" });
     await phone.evaluate(() => document.fonts.ready);
+    // Scrolling must work in Android browsers without scroll-driven CSS animations.
+    await phone.addStyleTag({ content: ".demo-stage { animation: none !important; }" });
     const touch = await phone.context().newCDPSession(phone);
     const phoneControls = phone.locator("#demo-controls");
     const phoneGrip = phone.getByRole("button", { name: /Tilt preview/ });
@@ -223,6 +225,16 @@ async function main() {
     assert.deepEqual(await swipeUp(phoneControls), { page: false, list: true }, "a swipe inside the visible preview scrolls its controls");
     await phoneControls.evaluate((node) => { node.scrollTop = 0; });
     assert.ok((await phoneGrip.boundingBox()).height >= 44, "the title has a finger-sized tilt target");
+    const phoneSpeed = phone.locator("#demo-speed");
+    await phoneSpeed.focus();
+    for (const viewport of [{ width: 780, height: 360 }, { width: 360, height: 780 }]) {
+      await phone.setViewportSize(viewport);
+      assert.ok(await phoneSpeed.evaluate(async (node) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = node.getBoundingClientRect();
+        return node === document.activeElement && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === node;
+      }), `the focused slider stays reachable after rotation to ${viewport.width}px`);
+    }
     await phone.setViewportSize({ width: 780, height: 360 });
     await phone.evaluate(() => { document.documentElement.style.fontSize = "200%"; return document.fonts.ready; });
     assert.ok(await phoneGrip.evaluate((node) => {
@@ -230,6 +242,9 @@ async function main() {
       const rect = node.getBoundingClientRect();
       return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest("button") === node;
     }), "the site header does not intercept the preview title in landscape with enlarged text");
+    await phone.setViewportSize({ width: 320, height: 568 });
+    await phoneControls.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - innerHeight + 48));
+    assert.deepEqual(await swipeUp(phoneControls), { page: true, list: false }, "a wrapped title does not trap a swipe on the first row at 200% text");
     await phone.setViewportSize({ width: 320, height: 900 });
     await phoneGrip.evaluate((node) => node.scrollIntoView({ block: "center" }));
     const handle = await phoneGrip.boundingBox();
@@ -242,7 +257,6 @@ async function main() {
     await phone.waitForFunction(() => getComputedStyle(document.querySelector(".demo-window")).transform === "none");
     await phone.locator("#demo-sprint").tap();
     assert.equal(await phone.locator("#demo-sprint").getAttribute("aria-checked"), "true", "a cancelled tilt leaves touch controls usable");
-    const phoneSpeed = phone.locator("#demo-speed");
     await phoneSpeed.fill("67");
     await phoneSpeed.evaluate((node) => node.scrollIntoView({ block: "center" }));
     const range = await phoneSpeed.boundingBox();
@@ -263,6 +277,9 @@ async function main() {
       assert.deepEqual(overlaps, [], `${lang} labels fit beside or above controls at 200% text`);
     }
     const phoneTools = phone.locator(".demo-tools");
+    await phoneControls.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - innerHeight + 48));
+    assert.deepEqual(await swipeUp(phoneControls), { page: true, list: false }, "switching language keeps the first swipe on the page");
+    await phoneControls.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await phoneTools.locator("summary").tap();
     await phoneTools.getByText("Lentera", { exact: true }).tap();
     await phoneTools.getByText("Peta", { exact: true }).tap();
@@ -881,7 +898,7 @@ async function main() {
       await page.setViewportSize({ width: 360, height: 800 });
       await community.screenshot({ path: path.join(require("node:os").tmpdir(), "opencode", "arod-community-mobile.png"), animations: "disabled" });
 
-      const blockedContext = await browser.newContext({ viewport: { width: 360, height: 800 }, colorScheme: "light" });
+      const blockedContext = await browser.newContext({ viewport: { width: 360, height: 800 }, colorScheme: "light", hasTouch: true });
       await blockedContext.addInitScript(() => {
         Object.defineProperty(Storage.prototype, "getItem", { value() { throw new DOMException("Storage blocked", "SecurityError"); } });
         Object.defineProperty(Storage.prototype, "setItem", { value() { throw new DOMException("Storage blocked", "SecurityError"); } });
@@ -919,6 +936,11 @@ async function main() {
       await blockedPage.keyboard.press("Escape");
       await blockedPage.locator("#documentation-navigation").waitFor({ state: "hidden" });
       assert.equal(await blockedPage.locator("#documentation-navigation").isVisible(), false, "Escape closes the navigation fallback");
+      await blockedPage.setViewportSize({ width: 640, height: 320 });
+      await blockedPage.evaluate(() => { document.documentElement.style.fontSize = "200%"; scrollTo(0, 0); });
+      await blockedPage.locator(".menu-button").tap();
+      await blockedPage.locator('[data-page-link="getting-started"]').tap({ timeout: 3000 });
+      await blockedPage.getByRole("heading", { level: 1, name: "Mulai di sini", exact: true }).waitFor();
       await blockedContext.close();
 
       assert.deepEqual(errors, [], "interactions run without uncaught JavaScript errors");

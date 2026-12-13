@@ -247,6 +247,19 @@
     return wrap;
   }
 
+  // A wrapped title can fill half the window while the controls are still offscreen.
+  const previewVisibility = new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.toggleAttribute("data-partial", entry.intersectionRatio < 0.5);
+  }, { threshold: 0.5 });
+
+  matchMedia("(orientation: landscape)").addEventListener("change", () => {
+    const stage = article.querySelector(".demo-stage:not([hidden]):not([data-partial])");
+    if (!stage || !matchMedia("(pointer: coarse)").matches) return;
+    updateHeaderHeight();
+    stage.scrollIntoView({ block: "center", behavior: "instant" });
+    stage.querySelector(":focus-visible")?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  });
+
   function enablePreviewTilt(stage, frame, grip, slider) {
     const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
     const hover = matchMedia("(hover: hover) and (pointer: fine) and (min-width: 47.001rem)");
@@ -756,6 +769,8 @@
     frame.append(header, controls);
     stage.append(frame);
     figure.append(stage, reopen, status, caption);
+    previewVisibility.observe(stage);
+    previewVisibility.observe(controls);
     return figure;
   }
 
@@ -860,6 +875,7 @@
       discordCountsRequested = true;
       void loadDiscordCounts();
     }
+    previewVisibility.disconnect();
     article.replaceChildren();
     const crumb = element("p", "breadcrumb");
     crumb.append(document.createTextNode("arod UI / "), document.createTextNode(text(pageData.group)));
