@@ -894,7 +894,8 @@ h1 {
   font: 400 0.9375rem/1.1 "Luckiest Guy", "Arial Black", sans-serif;
 }
 
-.demo-icon {
+.demo-icon,
+.demo-arrow {
   flex: none;
   inline-size: 0.875rem;
   block-size: 0.875rem;
@@ -906,6 +907,7 @@ h1 {
   color: var(--demo-accent);
 }
 
+.demo-arrow { pointer-events: none; color: var(--demo-accent-text); }
 .demo-title-mark { inline-size: 1rem; block-size: 1rem; }
 
 .demo-title-action {
@@ -1073,51 +1075,14 @@ h1 {
 .demo-slider input::-moz-range-progress { block-size: var(--slider-track-size); border-radius: 1rem; background: var(--demo-accent); }
 .demo-slider input::-moz-range-thumb { inline-size: var(--slider-thumb-size); block-size: var(--slider-thumb-size); border: 2px solid var(--demo-accent); border-radius: 50%; background: var(--demo-text); }
 
-.demo-toggle {
-  position: relative;
-  display: flex;
-  align-items: center;
-  inline-size: 2rem;
-  block-size: 1.5rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-
-.demo-toggle::before {
-  position: absolute;
-  inset: 0.1875rem 0;
-  border: 1px solid var(--demo-track);
-  border-radius: 1rem;
-  background: var(--demo-surface2);
-  content: "";
-}
-
-.demo-toggle[aria-checked="true"]::before {
-  border-color: var(--demo-accent);
-  background: var(--demo-accent);
-}
-
-.demo-toggle-knob {
-  position: relative;
-  inline-size: 0.75rem;
-  aspect-ratio: 1;
-  margin-inline-start: 0.1875rem;
-  border-radius: 50%;
-  background: var(--demo-text);
-}
-
-.demo-toggle[aria-checked="true"] .demo-toggle-knob { translate: 0.875rem 0; }
-.demo-control:has(.demo-toggle[aria-checked="true"]) .demo-icon { color: var(--demo-accent-text); fill: currentColor; }
+.demo-control:has(.demo-switch:checked) .demo-icon { color: var(--demo-accent-text); fill: currentColor; }
 
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .demo-toggle-knob { transition: translate 180ms cubic-bezier(0.16, 1, 0.3, 1), scale 110ms ease-out; }
-  .demo-toggle:active .demo-toggle-knob { scale: 1.2 0.9; }
-  .demo-control:has(.demo-toggle[aria-checked="true"]) .demo-icon { animation: demo-charge 320ms ease-out; }
+  .demo-control:has(.demo-switch:checked) .demo-icon { animation: demo-charge 320ms ease-out; }
+  .demo-switch { transition: background-position 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease; }
   .demo-slider-value { transition: scale 120ms ease-out; }
   .demo-slider:has(input:active) .demo-slider-value { scale: 1.12; }
-  .demo-disclosure > summary::after { transition: rotate 160ms ease-out; }
+  .demo-disclosure > summary .demo-arrow { transition: rotate 160ms ease-out; }
   /* Keep the hit area fixed while the contents press into the tilted face. */
   :is(.demo-button, .demo-title-action) > * { transition: scale 120ms ease-out; }
   :is(.demo-button, .demo-title-action):active > * { scale: 0.94; }
@@ -1127,13 +1092,16 @@ h1 {
   35% { scale: 1.35; rotate: -12deg; }
 }
 
+label.demo-control { cursor: pointer; }
+label.demo-control:hover { background: var(--demo-surface2); }
 .demo-window input.demo-switch {
   appearance: none;
+  justify-self: end;
   inline-size: 2rem;
-  block-size: 1.5rem;
+  block-size: 1.125rem;
   border: 1px solid var(--demo-track);
   border-radius: 1rem;
-  background: radial-gradient(circle, var(--demo-text) 65%, transparent 70%) 0.125rem center / 0.875rem 0.875rem no-repeat var(--demo-surface2);
+  background: radial-gradient(circle, var(--demo-text) 65%, transparent 70%) 0.125rem center / 0.75rem 0.75rem no-repeat var(--demo-surface2);
   cursor: pointer;
 }
 .demo-window input.demo-switch:checked { background-image: radial-gradient(circle, #fff2f8 65%, transparent 70%); background-color: var(--demo-accent); background-position: calc(100% - 0.125rem) center; }
@@ -1160,7 +1128,7 @@ h1 {
 }
 
 .demo-button:hover { border-color: var(--demo-accent); background: var(--demo-surface2); }
-.demo-actions > .demo-button::after { margin-inline-start: auto; color: var(--demo-accent); content: "›" / ""; }
+.demo-button .demo-arrow { margin-inline-start: auto; }
 .demo-keybind { justify-self: end; justify-content: center; min-inline-size: 2rem; min-block-size: 1.5rem; padding: 0.125rem 0.25rem; background: var(--demo-surface2); font-size: 0.625rem; }
 
 .demo-disclosure { min-inline-size: 0; }
@@ -1168,9 +1136,9 @@ h1 {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.25rem;
   min-block-size: 2.125rem;
-  padding: 0.375rem 1.5rem 0.375rem 0.5rem;
+  padding: 0.375rem;
   border: 1px solid var(--demo-border);
   border-radius: 0.375rem;
   background: var(--demo-surface);
@@ -1180,24 +1148,16 @@ h1 {
 }
 
 .demo-disclosure > summary::-webkit-details-marker { display: none; }
-.demo-disclosure > summary::after { position: absolute; inset-inline-end: 0.5rem; color: var(--demo-accent); content: "›"; }
 .demo-disclosure[open]:not(.demo-dropdown) > summary { color: var(--demo-accent-text); background: var(--demo-surface2); }
-.demo-disclosure[open] > summary::after { rotate: 90deg; }
+.demo-disclosure[open] > summary .demo-arrow { rotate: 90deg; }
 .demo-folder-content { display: grid; gap: 0.25rem; margin-block-start: 0.25rem; padding-inline-start: 0.25rem; border-inline-start: 1px solid var(--demo-accent); }
-.doc-section .demo-helper { margin: 0; padding: 0.25rem; font-size: 0.6875rem; color: var(--demo-muted); }
-.demo-folder > summary,
-.demo-config-folder > summary { padding-inline-start: 2.125rem; }
-.demo-folder > summary > .demo-icon,
-.demo-config-folder > summary > .demo-icon { position: absolute; inset-inline-start: 0.375rem; color: var(--demo-muted); }
-.demo-folder > summary::after,
-.demo-config-folder > summary::after { inset-inline-start: 1.375rem; inset-inline-end: auto; }
-.demo-folder-content > .demo-button::after { margin-inline-start: auto; color: var(--demo-accent); content: "›"; }
+.demo-folder-content .demo-helper { margin: 0; padding: 0.25rem; font-size: 0.6875rem; font-weight: 500; color: var(--demo-muted); text-align: center; }
+:is(.demo-folder, .demo-config-folder) > summary svg { inline-size: 0.75rem; block-size: 0.75rem; color: inherit; }
 .demo-config-picker { position: relative; min-inline-size: 0; }
 .demo-config-refresh { position: absolute; inset-inline-end: 1.125rem; inset-block-start: 0.5rem; justify-content: center; inline-size: 1.5rem; min-block-size: 1.5rem; padding: 0; border: 0; background: transparent; }
 .demo-config-refresh .demo-icon { position: static; color: var(--demo-muted); }
 .demo-config-folder .demo-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .demo-config-folder .demo-actions .demo-button { justify-content: center; padding-inline: 0.25rem; font-size: 0.6875rem; }
-.demo-config-folder .demo-actions .demo-button::after { content: none; }
 
 .demo-dropdown > summary {
   display: grid;
@@ -1207,24 +1167,17 @@ h1 {
   min-block-size: 2.75rem;
   padding: 0.1875rem 1.625rem 0.375rem 1.75rem;
 }
-.demo-dropdown > summary .demo-icon { position: absolute; inset-inline-start: 0.5rem; }
-.demo-dropdown > summary::after {
-  content: "";
-  inline-size: 0.4375rem;
-  block-size: 0.4375rem;
-  border: solid currentColor;
-  border-width: 0 0.125rem 0.125rem 0;
-  inset-inline-end: 0.625rem;
-  inset-block-start: calc(50% - 0.3125rem);
-  rotate: 45deg;
-}
-.demo-dropdown[open] > summary::after { rotate: 225deg; }
+.demo-dropdown > summary svg { position: absolute; inset-block-start: 50%; translate: 0 -50%; }
+.demo-dropdown > summary .demo-icon { inset-inline-start: 0.5rem; }
+.demo-dropdown > summary .demo-arrow { inset-inline-end: 0.375rem; rotate: 90deg; }
+.demo-dropdown[open] > summary .demo-arrow { rotate: 270deg; }
 .demo-dropdown > summary:hover { background: var(--demo-surface2); }
 .demo-select-heading { color: var(--demo-muted); font-size: 0.625rem; font-weight: 500; }
 .demo-drop-value { grid-column: 1 / -1; min-inline-size: 0; overflow: hidden; color: var(--demo-text); text-overflow: ellipsis; white-space: nowrap; }
 .demo-badge { grid-area: 1 / 2; min-inline-size: 1.75rem; border-radius: 0.25rem; background: var(--demo-accent-dim); color: color-mix(in srgb, var(--demo-accent), white); font-size: 0.5625rem; line-height: 0.875rem; text-align: center; }
 .demo-config-folder .demo-dropdown > summary { min-block-size: 2.5rem; padding-inline-start: 1.375rem; }
-.demo-config-folder .demo-dropdown > summary .demo-icon { inset-inline-start: 0.375rem; inline-size: 0.75rem; block-size: 0.75rem; }
+.demo-config-folder .demo-dropdown > summary svg { inline-size: 0.75rem; block-size: 0.75rem; }
+.demo-config-folder .demo-dropdown > summary .demo-icon { inset-inline-start: 0.375rem; }
 .demo-config-list > summary { padding-inline-end: 2.875rem; }
 .demo-config-empty-value { color: var(--demo-muted); font-size: 0.6875rem; }
 .demo-options {
@@ -1274,7 +1227,7 @@ h1 {
   }
 }
 @media (pointer: coarse) {
-  .demo-dropdown > summary, .demo-config-folder .demo-dropdown > summary,
+  label.demo-control, .demo-disclosure > summary, .demo-config-folder .demo-dropdown > summary,
   .demo-option, .demo-config-folder .demo-option { min-block-size: max(44px, 1.75rem); }
 }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
@@ -1301,7 +1254,7 @@ h1 {
 .demo-search-results { display: grid; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
 .demo-search-results:empty { display: none; }
 .demo-search-results .demo-button { position: relative; display: grid; gap: 0; inline-size: 100%; padding-inline-end: 1.5rem; text-align: start; }
-.demo-search-results .demo-button::after { position: absolute; inset-inline-end: 0.5rem; color: var(--demo-accent); content: "›"; }
+.demo-search-results .demo-arrow { position: absolute; inset-inline-end: 0.375rem; }
 .demo-result-path { color: var(--demo-muted); font-size: 0.625rem; font-weight: 500; }
 
 .demo-preview .demo-status,
@@ -1333,9 +1286,8 @@ h1 {
   .demo-slider-value { grid-area: 2 / 1; }
   .demo-disclosure > summary, .demo-config-folder .demo-dropdown > summary { padding-inline: 0.375rem 1.125rem; overflow-wrap: anywhere; }
   .demo-disclosure > summary > .demo-icon { display: none; }
-  .demo-disclosure > summary::after { inset-inline: auto 0.375rem; }
   .demo-config-list .demo-select-heading { margin-inline-end: 0.5rem; min-block-size: 1.25rem; }
-  .demo-config-list > summary::after { inset-block-start: auto; inset-block-end: 0.5rem; }
+  .demo-config-list > summary .demo-arrow { inset-block-start: auto; inset-block-end: 0.375rem; translate: none; }
   .demo-config-refresh { inset-block-start: 0; inset-inline-end: 0; }
   .demo-drop-value { white-space: normal; overflow-wrap: anywhere; }
 }

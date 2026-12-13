@@ -386,9 +386,9 @@
     status.setAttribute("role", "status");
     status.dataset.demoStatus = "";
 
-    function icon(name) {
+    function icon(name, className = "demo-icon") {
       const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      node.setAttribute("class", "demo-icon");
+      node.setAttribute("class", className);
       node.setAttribute("viewBox", "0 0 24 24");
       node.setAttribute("aria-hidden", "true");
       const use = document.createElementNS(node.namespaceURI, "use");
@@ -404,14 +404,22 @@
       return node;
     }
     function row(labelText, control, iconName = "", target = control) {
-      const wrapper = element("div", "demo-control");
-      const label = element(target.id ? "label" : "span", "demo-control-label");
-      if (target.id) label.htmlFor = target.id;
+      const isSwitch = target.getAttribute("role") === "switch";
+      const wrapper = element(isSwitch ? "label" : "div", "demo-control");
+      const label = element(isSwitch ? "span" : "label", "demo-control-label");
+      if (!isSwitch) label.htmlFor = target.id;
       if (iconName) label.append(icon(iconName));
       label.append(document.createTextNode(labelText));
       wrapper.append(label, control);
       searchable.push({ label: labelText, target });
       return wrapper;
+    }
+    function switchControl(id) {
+      const input = element("input", "demo-switch");
+      input.id = id;
+      input.type = "checkbox";
+      input.setAttribute("role", "switch");
+      return input;
     }
     const unselected = t("Select...", "Pilih...");
     function dropdown(id, label, iconName) {
@@ -421,7 +429,7 @@
       const list = element("fieldset", "demo-options");
       list.id = id;
       list.append(element("legend", "visually-hidden", label));
-      summary.append(icon(iconName), element("span", "demo-select-heading", label), display);
+      summary.append(icon(iconName), element("span", "demo-select-heading", label), display, icon("chevron", "demo-arrow"));
       group.append(summary, list);
       searchable.push({ label, target: summary });
       function close() {
@@ -472,14 +480,8 @@
       return Object.assign(picker, { set, setOptions });
     }
     controls.append(element("h3", "demo-section-title", t("Player", "Pemain")));
-    const toggle = element("button", "demo-toggle");
-    toggle.type = "button";
-    toggle.id = "demo-sprint";
-    toggle.setAttribute("role", "switch");
-    toggle.setAttribute("aria-label", "Sprint");
-    toggle.setAttribute("aria-checked", "false");
+    const toggle = switchControl("demo-sprint");
     toggle.dataset.demoToggle = "";
-    toggle.append(element("span", "demo-toggle-knob"));
     const sliderGroup = element("span", "demo-range-group");
     const slider = element("input");
     slider.type = "range";
@@ -552,12 +554,11 @@
 
     const folder = element("details", "demo-folder demo-disclosure");
     const summary = element("summary");
-    summary.append(icon("settings"), document.createTextNode(t("Advanced", "Lanjutan")));
+    summary.append(icon("settings"), icon("caret", "demo-arrow"), t("Advanced", "Lanjutan"));
     const folderBody = element("div", "demo-folder-content");
-    const folderToggle = element("input");
-    folderToggle.id = "demo-extra";
-    folderToggle.type = "checkbox";
+    const folderToggle = switchControl("demo-extra");
     const folderButton = button(t("Run folder action", "Jalankan aksi folder"), "play");
+    for (const action of [runButton, clearTools, folderButton]) action.append(icon("chevron", "demo-arrow"));
     searchable.push({ label: folderButton.textContent, target: folderButton });
     folderButton.addEventListener("click", () => { status.textContent = t("Folder action ran in this preview.", "Aksi folder dijalankan di pratinjau ini."); });
     folderBody.append(element("p", "demo-helper", t("Additional controls live here.", "Kontrol tambahan ada di sini.")), row(t("Extra controls", "Kontrol tambahan"), folderToggle, "zap"), folderButton);
@@ -565,7 +566,7 @@
     const configFolder = element("details", "demo-config-folder demo-disclosure");
     configFolder.open = true;
     const configSummary = element("summary");
-    configSummary.append(icon("save"), document.createTextNode(t("Configs", "Konfigurasi")));
+    configSummary.append(icon("save"), icon("caret", "demo-arrow"), t("Configs", "Konfigurasi"));
     const configBody = element("div", "demo-folder-content");
     const themes = ["Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Rose", "Colorful", "Rainbow", "Sakura"];
     const theme = singleDropdown("demo-theme", t("Theme", "Tema"), "palette", themes, (preset) => {
@@ -608,13 +609,8 @@
     save.dataset.demoSave = "";
     const configActions = element("div", "demo-actions");
     configActions.append(load, save);
-    const autoLoad = element("input");
-    autoLoad.id = "demo-autoload";
-    autoLoad.type = "checkbox";
-    autoLoad.className = "demo-switch";
-    autoLoad.setAttribute("role", "switch");
+    const autoLoad = switchControl("demo-autoload");
     const autoLoadRow = row(t("Auto load config", "Muat konfigurasi otomatis"), autoLoad);
-    autoLoadRow.classList.add("demo-checkbox");
     configBody.append(createRow, configListRow, configActions, autoLoadRow);
     searchable.push({ label: t("New config", "Konfigurasi baru"), target: configName }, ...[create, load, save].map((target) => ({ label: target.textContent, target })));
 
@@ -638,7 +634,7 @@
     controls.append(searchRow, searchNote, results);
 
     function capture() {
-      return { sprint: toggle.getAttribute("aria-checked"), speed: slider.value, team: choice.value, tools: [...selectedTools], name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
+      return { sprint: String(toggle.checked), speed: slider.value, team: choice.value, tools: [...selectedTools], name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
     }
     function updateSpeed() {
       value.value = slider.value;
@@ -655,9 +651,8 @@
       configList.display.classList.toggle("demo-config-empty-value", !configs.size);
     }
     refreshConfigs();
-    toggle.addEventListener("click", () => {
-      const on = toggle.getAttribute("aria-checked") !== "true";
-      toggle.setAttribute("aria-checked", String(on));
+    toggle.addEventListener("change", () => {
+      const on = toggle.checked;
       status.textContent = t(`Sprint is ${on ? "on" : "off"}.`, `Sprint ${on ? "aktif" : "nonaktif"}.`);
     });
     function reportSpeed() {
@@ -699,7 +694,7 @@
     load.addEventListener("click", () => {
       const saved = configs.get(configList.value);
       if (!saved) { status.textContent = t("Pick a config first.", "Pilih konfigurasi terlebih dahulu."); return; }
-      toggle.setAttribute("aria-checked", saved.sprint);
+      toggle.checked = saved.sprint === "true";
       slider.value = saved.speed;
       choice.set(saved.team);
       selectedTools = new Set(saved.tools);
@@ -726,7 +721,7 @@
         const go = button(item.label);
         const parent = item.target.closest(".demo-folder, .demo-config-folder");
         const path = item.path || (parent ? `arod UI › ${parent.querySelector("summary").textContent}` : "arod UI");
-        go.append(element("span", "demo-result-path", path));
+        go.append(element("span", "demo-result-path", path), icon("chevron", "demo-arrow"));
         go.addEventListener("click", () => {
           if (parent) parent.open = true;
           item.target.focus();

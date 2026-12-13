@@ -256,7 +256,7 @@ async function main() {
     await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
     await phone.waitForFunction(() => getComputedStyle(document.querySelector(".demo-window")).transform === "none");
     await phone.locator("#demo-sprint").tap();
-    assert.equal(await phone.locator("#demo-sprint").getAttribute("aria-checked"), "true", "a cancelled tilt leaves touch controls usable");
+    assert.equal(await phone.locator("#demo-sprint").isChecked(), true, "a cancelled tilt leaves touch controls usable");
     await phoneSpeed.fill("67");
     await phoneSpeed.evaluate((node) => node.scrollIntoView({ block: "center" }));
     const range = await phoneSpeed.boundingBox();
@@ -285,6 +285,9 @@ async function main() {
     await phoneTools.getByText("Peta", { exact: true }).tap();
     assert.match(await phoneTools.locator("summary").innerText(), /Lentera, Peta/, "two taps select two tools in order in Indonesian");
     assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320, "expanded tools fit on a narrow phone at 200% text");
+    await phone.locator(".demo-folder > summary").tap();
+    await phone.getByText("Kontrol tambahan", { exact: true }).tap();
+    assert.equal(await phone.getByRole("switch", { name: "Kontrol tambahan", checked: true }).count(), 1, "tapping the Indonesian folder label turns its switch on");
     await phone.close();
 
     await page.setViewportSize({ width: 360, height: 800 });
@@ -368,6 +371,9 @@ async function main() {
 
     const showcase = page.locator(".demo-window");
     assert.equal(await showcase.count(), 1, "the introduction has a single complete showcase window");
+    const allSwitches = showcase.locator(".demo-switch");
+    assert.equal(await allSwitches.count(), 3, "Sprint, Extra controls and Auto load share the switch control");
+    assert.deepEqual(await allSwitches.evaluateAll((nodes) => nodes.map((node) => [node.type, node.offsetWidth, node.offsetHeight])), Array(3).fill(["checkbox", 32, 18]), "all switches use the same native pill geometry");
     assert.equal(await showcase.locator(".demo-section-title").first().evaluate((node) => {
       const style = getComputedStyle(node);
       return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].every((width) => parseFloat(width) >= 1);
@@ -380,12 +386,13 @@ async function main() {
     assert.equal(previewGeometry.scrollable, true, "the controls scroll inside the compact window");
     assert.equal(await showcase.locator(".demo-title").innerText(), "AROD UI", "the title matches the live window");
     assert.equal(await showcase.locator(".demo-title-mark use").getAttribute("href"), "#icon-shield", "the preview uses the library's shield icon");
-    assert.equal(await showcase.locator("[data-demo-toggle]").getAttribute("aria-checked"), "false", "Sprint begins off as in the supplied script");
+    assert.equal(await showcase.locator("[data-demo-toggle]").isChecked(), false, "Sprint begins off as in the supplied script");
     assert.equal(await showcase.locator("#demo-speed").inputValue(), "16", "speed begins at the script's registered default");
     const team = showcase.locator(".demo-team");
     const tools = showcase.locator(".demo-tools");
     const theme = showcase.locator(".demo-theme");
     const configPicker = showcase.locator(".demo-config-list");
+    assert.equal(await team.locator(".demo-arrow").evaluate((node) => getComputedStyle(node).rotate), "90deg", "a closed dropdown uses its drawn chevron");
     const choose = async (picker, name) => {
       await picker.locator("summary").click();
       await picker.getByRole("button", { name, exact: true }).click();
@@ -397,11 +404,14 @@ async function main() {
     await team.locator("summary").press("Enter");
     await team.evaluate((el) => Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     assert.deepEqual(await team.getByRole("button").allTextContents(), ["Rose", "Mint", "Sky"], "Team shows the original choices in the window");
+    assert.equal(await team.locator(".demo-arrow").evaluate((node) => getComputedStyle(node).rotate), "270deg", "an open dropdown reverses its chevron");
     assert.ok(await tools.evaluate((el) => el.offsetTop) >= beforeOpen + 88, "the open Team list pushes Tools down inside the preview");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     assert.match(await team.locator("summary").innerText(), /Rose/, "keyboard selection updates the Team header");
     assert.equal(await team.locator("summary").evaluate((el) => el === document.activeElement && !el.parentElement.open), true, "a single pick restores focus to its closed header");
+    await team.locator(".demo-arrow").evaluate((node) => Promise.allSettled(node.getAnimations().map((animation) => animation.finished)));
+    assert.equal(await team.locator(".demo-arrow").evaluate((node) => getComputedStyle(node).rotate), "90deg", "a selected dropdown returns to its closed chevron");
     await page.keyboard.press("Tab");
     assert.equal(await tools.locator("summary").evaluate((el) => el === document.activeElement), true, "Tab skips options while Team is closing");
     assert.match(await configPicker.locator("summary").innerText(), /no configs yet/i, "the config manager starts empty");
@@ -474,16 +484,21 @@ async function main() {
         }
         const close = node.querySelector('button[aria-label="Close preview"]');
         result.hoverIcon = ratio(getComputedStyle(close.querySelector("svg")).color, getComputedStyle(close).backgroundColor);
-        const autoLoad = node.querySelector("#demo-autoload");
-        autoLoad.checked = true;
-        const switchStyle = getComputedStyle(autoLoad);
-        const thumbColor = switchStyle.backgroundImage.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/)[0];
-        result.switchThumb = ratio(thumbColor, switchStyle.backgroundColor);
-        autoLoad.checked = false;
+        for (const [name, selector] of [["sprint", "#demo-sprint"], ["extra", "#demo-extra"], ["autoload", "#demo-autoload"]]) {
+          const control = node.querySelector(selector);
+          const transition = control.style.transition;
+          control.style.transition = "none";
+          control.checked = true;
+          const style = getComputedStyle(control);
+          const knobColor = style.backgroundImage.match(/(?:rgba?\([^)]*\)|color\([^)]*\)|#[\da-f]{3,8})/i)[0];
+          result[name] = ratio(knobColor, style.backgroundColor);
+          control.checked = false;
+          control.style.transition = transition;
+        }
         return result;
       });
       for (const [name, ratio] of Object.entries(ratios)) {
-        if (ratio < (["hoverIcon", "switchThumb"].includes(name) ? 3 : 4.5)) contrastProblems.push(`${preset} ${name}: ${ratio.toFixed(2)}:1`);
+        if (ratio < (["hoverIcon", "sprint", "extra", "autoload"].includes(name) ? 3 : 4.5)) contrastProblems.push(`${preset} ${name}: ${ratio.toFixed(2)}:1`);
       }
     }
     assert.deepEqual(contrastProblems, [], "every preview palette keeps small accent text and hovered title icons readable");
@@ -777,7 +792,7 @@ async function main() {
       await page.goto(origin, { waitUntil: "domcontentloaded" });
       const previewToggle = page.locator("[data-demo-toggle]");
       await previewToggle.click();
-      assert.equal(await previewToggle.getAttribute("aria-checked"), "true", "preview switch updates its accessible state");
+      assert.equal(await previewToggle.isChecked(), true, "preview switch updates its accessible state");
       assert.match(await page.locator("[data-demo-status]").innerText(), /on/i, "preview announces the updated switch");
       const previewSlider = page.getByRole("slider", { name: "Walk speed" });
       await previewSlider.press("ArrowRight");
@@ -807,6 +822,15 @@ async function main() {
       assert.equal(await tools.locator("summary").evaluate((el) => el === document.activeElement && !el.parentElement.open), true, "Escape closes Tools and returns focus");
       await page.locator(".demo-folder summary").click();
       assert.equal(await page.locator(".demo-folder").getAttribute("open"), "", "preview Advanced folder expands");
+      await page.locator(".demo-folder > summary .demo-arrow").evaluate((node) => Promise.allSettled(node.getAnimations().map((animation) => animation.finished)));
+      assert.ok(await page.locator(".demo-folder > summary .demo-arrow").evaluate((node) => parseFloat(getComputedStyle(node).width) >= 10), "the folder arrow is a visible SVG icon");
+      assert.equal(await page.locator(".demo-folder > summary .demo-arrow").evaluate((node) => getComputedStyle(node).rotate), "90deg", "the open folder arrow points down");
+      const extra = showcase.getByRole("switch", { name: "Extra controls", exact: true });
+      assert.equal(await extra.isChecked(), false, "Extra controls starts off");
+      await extra.press("Space");
+      assert.ok(await extra.isChecked(), "Space turns on the folder switch");
+      assert.deepEqual(await allSwitches.evaluateAll((nodes) => nodes.map((node) => node.checked)), [true, true, false], "each switch has an independent state");
+      assert.equal(await showcase.getByRole("button", { name: "Run folder action", exact: true }).count(), 1, "the arrow is separate from the action's accessible name");
       await page.locator("#demo-config-name").fill("Evening");
       await page.locator("[data-demo-create]").click();
       assert.match(await configPicker.locator("summary").innerText(), /Evening/, "preview config creation selects the new config");
@@ -828,6 +852,8 @@ async function main() {
       await page.emulateMedia({ forcedColors: "none" });
       await page.locator("[data-demo-save]").click();
       assert.match(await page.locator("[data-demo-status]").innerText(), /saved for this preview/i, "the Save button receives its click in the tilted window");
+      await extra.click();
+      assert.equal(await extra.isChecked(), false, "the switch turns off independently of the saved config");
       await showcase.getByRole("button", { name: "Clear tools", exact: true }).click();
       assert.match(await tools.locator("summary").innerText(), /0\/2/, "Clear tools resets the count");
       await choose(team, "Sky");
@@ -840,6 +866,7 @@ async function main() {
       assert.equal(await page.locator("#demo-speed").inputValue(), "17", "preview config loading restores saved control values");
       assert.match(await team.locator("summary").innerText(), /Mint/, "loading restores the Team selection");
       assert.match(await tools.locator("summary").innerText(), /Compass, Map/, "loading restores Tools in pick order");
+      assert.ok(await extra.isChecked(), "loading restores the folder switch");
       await choose(theme, "Ocean");
       assert.match(await page.locator("[data-demo-status]").innerText(), /Ocean/, "preview theme picker changes its own accent");
       await theme.locator("summary").click();
