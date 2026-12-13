@@ -196,13 +196,43 @@ async function main() {
     await page.mouse.move(0, 0);
     await page.emulateMedia({ reducedMotion: "no-preference" });
 
-    const phone = await browser.newPage({ viewport: { width: 320, height: 900 }, isMobile: true, hasTouch: true });
+    const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
     await phone.goto(origin, { waitUntil: "domcontentloaded" });
-    await phone.evaluate(() => { document.documentElement.style.fontSize = "200%"; return document.fonts.ready; });
+    await phone.evaluate(() => document.fonts.ready);
+    const touch = await phone.context().newCDPSession(phone);
+    const phoneControls = phone.locator("#demo-controls");
     const phoneGrip = phone.getByRole("button", { name: /Tilt preview/ });
+    const swipeUp = async (target) => {
+      const start = await target.evaluate(async (node) => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rect = node.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + 18, page: scrollY, list: document.querySelector("#demo-controls").scrollTop };
+      });
+      for (const dy of [0, 30, 65, 105]) {
+        await touch.send("Input.dispatchTouchEvent", { type: dy ? "touchMove" : "touchStart", touchPoints: [{ x: start.x, y: start.y - dy }] });
+      }
+      await phone.waitForFunction(({ page, list }) => scrollY !== page || document.querySelector("#demo-controls").scrollTop !== list || document.querySelector('[data-tilt="drag"]'), start, { timeout: 2000 });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      return phoneControls.evaluate((node, before) => ({ page: scrollY > before.page, list: node.scrollTop > before.list }), start);
+    };
+    for (const target of [phoneGrip, phoneControls]) {
+      await target.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - innerHeight + 48));
+      assert.deepEqual(await swipeUp(target), { page: true, list: false }, `a swipe on the exposed ${target === phoneGrip ? "title" : "controls"} brings the preview into view`);
+    }
+    await phoneControls.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    assert.deepEqual(await swipeUp(phoneControls), { page: false, list: true }, "a swipe inside the visible preview scrolls its controls");
+    await phoneControls.evaluate((node) => { node.scrollTop = 0; });
+    assert.ok((await phoneGrip.boundingBox()).height >= 44, "the title has a finger-sized tilt target");
+    await phone.setViewportSize({ width: 780, height: 360 });
+    await phone.evaluate(() => { document.documentElement.style.fontSize = "200%"; return document.fonts.ready; });
+    assert.ok(await phoneGrip.evaluate((node) => {
+      node.scrollIntoView({ block: "center" });
+      const rect = node.getBoundingClientRect();
+      return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest("button") === node;
+    }), "the site header does not intercept the preview title in landscape with enlarged text");
+    await phone.setViewportSize({ width: 320, height: 900 });
     await phoneGrip.evaluate((node) => node.scrollIntoView({ block: "center" }));
     const handle = await phoneGrip.boundingBox();
-    const touch = await phone.context().newCDPSession(phone);
     const finger = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
     await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
     await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: finger.x + 115, y: finger.y - 115 }] });
