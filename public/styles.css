@@ -696,6 +696,11 @@ h1 {
   padding: 0.75rem 0.75rem 0;
 }
 
+.demo-stage {
+  inline-size: min(12.5rem, 100%);
+  margin-inline: auto;
+}
+
 .demo-window {
   --demo-bg: #0a0a0e;
   --demo-surface: #121218;
@@ -709,9 +714,9 @@ h1 {
   --demo-muted: color-mix(in srgb, var(--demo-text-dim) 75%, var(--demo-text));
   --demo-track: color-mix(in srgb, var(--demo-border) 70%, var(--demo-text));
   color-scheme: dark;
-  inline-size: 12.5rem;
-  max-inline-size: 100%;
-  overflow: hidden;
+  position: relative;
+  container-type: inline-size;
+  transform-style: preserve-3d;
   border: 1px solid var(--demo-border);
   border-radius: 0.5rem;
   background: var(--demo-bg);
@@ -719,25 +724,89 @@ h1 {
   font-size: 0.75rem;
   font-weight: 800;
   line-height: 1.35;
-  transform-origin: center;
-  box-shadow:
-    1px 1px 1px color-mix(in srgb, var(--demo-border), var(--demo-text) 25%),
-    2px 3px 1px var(--demo-surface2),
-    3px 5px 1px var(--demo-border),
-    8px 16px 20px rgb(20 8 18 / 18%),
-    16px 28px 40px rgb(20 8 18 / 12%);
+  --rim: color-mix(in srgb, var(--demo-accent) 42%, #fff9fb);
+  --edge: color-mix(in srgb, var(--demo-accent) 28%, #30202d);
 }
 
-.demo-preview .demo-caption {
-  margin-block-start: 2rem;
+/* Two depths expose the far edge of the casing as the window turns. */
+.demo-window::before,
+.demo-window::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: -0.25rem;
+  border-radius: 0.72rem;
+  transform: translateZ(-0.18rem);
+  background: linear-gradient(128deg, white, var(--rim) 14%, var(--edge) 34%, var(--rim) 70%, white 83%, var(--edge));
 }
 
-@container (min-width: 35rem) {
-  .demo-window { transform: perspective(60rem) rotateY(-5deg) rotateX(2deg); }
+.demo-window::before {
+  inset: -0.375rem;
+  border: 1px solid var(--rim);
+  border-radius: 0.875rem;
+  transform: translateZ(-1.25rem);
+  background: linear-gradient(174deg, var(--rim), var(--edge) 9%, var(--rim) 39%, var(--edge) 68%, var(--demo-bg) 96%, var(--rim));
+  box-shadow: 0.4rem 0.9rem 1.5rem rgb(20 8 18 / 22%), 0.8rem 1.4rem 2.2rem rgb(20 8 18 / 14%);
 }
 
-@media (max-width: 47rem), (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .demo-window { transform: none !important; }
+.demo-grip,
+.demo-tilt-hint { display: none; }
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .demo-window {
+    transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (min-width: 47.001rem) and (hover: hover) and (pointer: fine) {
+    @container (min-width: 35rem) {
+      .demo-window { transform: perspective(56rem) rotateY(-12deg) rotateX(5deg); }
+    }
+  }
+
+  .demo-window[data-tilt] {
+    transform: perspective(56rem) rotateY(calc(var(--turn) * 22deg)) rotateX(calc(var(--pitch) * 12deg));
+    transition-duration: 160ms;
+  }
+
+  .demo-window[data-tilt="drag"] { transition-duration: 70ms; }
+  .demo-window[data-tilt="held"] { transform: var(--held-angle); transition: none; }
+
+  .demo-titlebar::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    background: linear-gradient(112deg, transparent 30%, color-mix(in srgb, var(--rim) 15%, transparent), transparent 70%);
+    transform: translateX(calc(var(--turn, -0.55) * 75%));
+    transition: transform 200ms ease-out;
+  }
+
+  .demo-grip {
+    display: block;
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .demo-grip::after {
+    content: "";
+    display: block;
+    inline-size: 0.75rem;
+    block-size: 0.5rem;
+    margin-inline: auto 0.35rem;
+    background: radial-gradient(circle, var(--demo-muted) 1px, transparent 1.2px) 0 0 / 4px 4px;
+  }
+
+  .demo-grip:active { cursor: grabbing; }
+  .demo-tilt-hint { display: inline; }
+  .demo-stage[hidden] ~ .demo-status .demo-tilt-hint { display: none; }
 }
 
 .demo-window[data-preview-theme="Crimson"] {
@@ -763,6 +832,9 @@ h1 {
 }
 
 .demo-titlebar {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.45rem 0.45rem 0 0;
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -774,6 +846,8 @@ h1 {
 }
 
 .demo-title {
+  position: relative;
+  min-block-size: 1.5rem;
   display: inline-flex;
   align-items: center;
   flex: 1;
@@ -814,6 +888,11 @@ h1 {
 .demo-title-action:hover .demo-icon { color: #fff2f8; }
 
 .demo-content {
+  /* Stop each tilt update from cascading through all the controls. */
+  --turn: initial;
+  --pitch: initial;
+  /* Keep offscreen rows from widening the page when the window tilts. */
+  contain: layout;
   display: grid;
   align-content: start;
   grid-auto-rows: max-content;
@@ -821,6 +900,7 @@ h1 {
   max-block-size: calc(21.5rem - 2px);
   padding: 0.25rem 0.3125rem;
   overflow-y: auto;
+  border-radius: 0 0 0.45rem 0.45rem;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--demo-accent) transparent;
@@ -1001,10 +1081,27 @@ h1 {
   margin-inline-start: 0.1875rem;
   border-radius: 50%;
   background: var(--demo-text);
-  transition: translate 150ms ease;
 }
 
 .demo-toggle[aria-checked="true"] .demo-toggle-knob { translate: 0.875rem 0; }
+.demo-control:has(.demo-toggle[aria-checked="true"]) .demo-icon { color: var(--demo-accent-text); fill: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .demo-toggle-knob { transition: translate 180ms cubic-bezier(0.16, 1, 0.3, 1), scale 110ms ease-out; }
+  .demo-toggle:active .demo-toggle-knob { scale: 1.2 0.9; }
+  .demo-control:has(.demo-toggle[aria-checked="true"]) .demo-icon { animation: demo-charge 320ms ease-out; }
+  .demo-slider-value { transition: scale 120ms ease-out; }
+  .demo-slider:has(input:active) .demo-slider-value { scale: 1.12; }
+  .demo-disclosure > summary::after { transition: rotate 160ms ease-out; }
+  /* Keep the hit area fixed while the contents press into the tilted face. */
+  :is(.demo-button, .demo-title-action) > * { transition: scale 120ms ease-out; }
+  :is(.demo-button, .demo-title-action):active > * { scale: 0.94; }
+}
+
+@keyframes demo-charge {
+  35% { scale: 1.35; rotate: -12deg; }
+}
+
 .demo-window input.demo-switch {
   appearance: none;
   inline-size: 2rem;
@@ -1105,18 +1202,40 @@ h1 {
 .demo-search-results .demo-button::after { position: absolute; inset-inline-end: 0.5rem; color: var(--demo-accent); content: "›"; }
 .demo-result-path { color: var(--demo-muted); font-size: 0.625rem; font-weight: 500; }
 
-.doc-section .demo-status,
-.demo-caption {
-  margin: 0.5rem 0 0;
+.demo-preview .demo-status,
+.demo-preview .demo-caption {
+  margin: 0.55rem 0 0;
   color: var(--muted);
   font-size: 0.77rem;
 }
 
-.demo-status:empty { display: none; }
-.demo-reopen { background: var(--paper); border-color: var(--rose-line); color: var(--ink); }
+.demo-preview .demo-status {
+  min-block-size: 1lh;
+  margin-block-start: 1.5rem;
+  color: var(--rose-dark);
+  font-weight: 800;
+  text-align: center;
+}
+
+.demo-reopen { margin-inline: auto; background: var(--paper); border-color: var(--rose-line); color: var(--ink); }
 .demo-reopen .demo-icon { color: var(--rose); }
 .demo-reopen:hover { background: var(--soft); border-color: var(--rose); }
 .demo-window :where(button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--demo-accent); outline-offset: 1px; }
+
+@container (width < 10.5rem) {
+  .demo-titlebar { flex-wrap: wrap; justify-content: end; }
+  .demo-title { flex-basis: 100%; padding-inline-end: 1.15rem; }
+  .demo-control, .demo-inline, .demo-config-folder .demo-actions { grid-template-columns: minmax(0, 1fr); }
+  .demo-keybind, .demo-slider-value { justify-self: start; }
+  .demo-slider-value { grid-area: 2 / 1; }
+  .demo-disclosure > summary { padding-inline: 0.375rem 1.125rem; overflow-wrap: anywhere; }
+  .demo-disclosure > summary > .demo-icon { display: none; }
+  .demo-disclosure > summary::after { inset-inline: auto 0.375rem; }
+  .demo-config-list .demo-select-heading { margin-inline-end: 0.5rem; min-block-size: 1.25rem; }
+  .demo-config-list > summary::after { inset-block-end: 0.25rem; }
+  .demo-config-refresh { inset-block-start: 0; inset-inline-end: 0; }
+  .demo-config-value { white-space: normal; }
+}
 
 .contents-sidebar {
   padding-inline-start: 0.25rem;

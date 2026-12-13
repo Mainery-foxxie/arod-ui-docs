@@ -143,7 +143,79 @@ async function main() {
       return { sideBySide: copy.left < preview.left && copy.right <= preview.left + 1, textAlign: getComputedStyle(hero.querySelector(".landing-copy")).textAlign };
     });
     assert.deepEqual(desktopHero, { sideBySide: true, textAlign: "start" }, "the desktop landing hero is left-aligned beside the product");
-    assert.notEqual(await landingHero.locator(".demo-window").evaluate((node) => getComputedStyle(node).transform), "none", "the wide motion-enabled desktop preview carries the raised perspective");
+    const preview = landingHero.locator(".demo-window");
+    const pose = (panel = preview) => panel.evaluate(async (node) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+      return getComputedStyle(node).transform;
+    });
+    const resting = await pose();
+    assert.notEqual(resting, "none", "the wide motion-enabled desktop preview carries the raised perspective");
+    await preview.locator(".demo-section-title").first().hover();
+    assert.notEqual(await pose(), resting, "pointing at the panel changes its 3D angle");
+    await page.mouse.move(0, 0);
+    assert.equal(await pose(), resting, "the preview settles back after the pointer leaves");
+
+    const grip = preview.getByRole("button", { name: /Tilt preview/ });
+    await grip.hover();
+    const initialAngle = await pose();
+    const gripBox = await grip.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(gripBox.x + gripBox.width + 100, gripBox.y + 65, { steps: 5 });
+    assert.notEqual(await pose(), initialAngle, "dragging past the title keeps turning the preview");
+    await page.mouse.up();
+    assert.equal(await pose(), resting, "releasing the title resets the angle");
+    await page.keyboard.down("ArrowRight");
+    assert.notEqual(await pose(), resting, "the focused title accepts arrow keys");
+    await page.keyboard.up("ArrowRight");
+    assert.equal(await pose(), resting, "releasing the key restores the resting angle");
+
+    const speed = preview.locator("#demo-speed");
+    await speed.hover();
+    await page.mouse.down();
+    const grabbed = await preview.evaluate((node) => getComputedStyle(node).transform);
+    assert.equal(await pose(), grabbed, "grabbing the slider mid-turn freezes the current angle");
+    await page.mouse.up();
+    await grip.focus();
+    await speed.hover();
+    const trackAngle = await pose();
+    const track = await speed.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width - 4, track.y + track.height / 2, { steps: 6 });
+    assert.equal(await pose(), trackAngle, "the track stays still while adjusting speed");
+    await page.mouse.up();
+    assert.equal(await preview.locator("[data-demo-speed]").innerText(), "100", "the visible speed follows the thumb to the end");
+    await page.mouse.move(0, 0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await preview.locator(".demo-section-title").first().hover();
+    assert.equal(await pose(), "none", "pointer motion cannot re-enable tilt with reduced motion");
+    await page.mouse.move(0, 0);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+
+    const phone = await browser.newPage({ viewport: { width: 320, height: 900 }, isMobile: true, hasTouch: true });
+    await phone.goto(origin, { waitUntil: "domcontentloaded" });
+    await phone.evaluate(() => { document.documentElement.style.fontSize = "200%"; return document.fonts.ready; });
+    const phoneGrip = phone.getByRole("button", { name: /Tilt preview/ });
+    await phoneGrip.evaluate((node) => node.scrollIntoView({ block: "center" }));
+    const handle = await phoneGrip.boundingBox();
+    const touch = await phone.context().newCDPSession(phone);
+    const finger = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: finger.x + 115, y: finger.y - 115 }] });
+    assert.notEqual(await pose(phone.locator(".demo-window")), "none", "a touch drag turns the preview");
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 320, "a full tilt at 200% text keeps the page within the screen");
+    await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+    await phone.waitForFunction(() => getComputedStyle(document.querySelector(".demo-window")).transform === "none");
+    await phone.locator("#demo-sprint").tap();
+    assert.equal(await phone.locator("#demo-sprint").getAttribute("aria-checked"), "true", "a cancelled tilt leaves touch controls usable");
+    for (const lang of ["en", "id"]) {
+      if (lang === "id") await phone.locator(".language-toggle").tap();
+      const overlaps = await phone.locator(".demo-title, .demo-control-label, .demo-select-heading").evaluateAll((labels) =>
+        labels.filter((label) => label.scrollWidth > label.clientWidth + 1).map((label) => label.textContent));
+      assert.deepEqual(overlaps, [], `${lang} labels fit beside or above controls at 200% text`);
+    }
+    await phone.close();
+
     await page.setViewportSize({ width: 360, height: 800 });
     const mobileHero = await landingHero.evaluate((hero) => {
       const copy = hero.querySelector(".landing-copy").getBoundingClientRect();
@@ -474,6 +546,7 @@ async function main() {
 
     await page.setViewportSize({ width: 360, height: 800 });
     await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
+    assert.equal(await pose(), "none", "the preview settles flat after switching to a narrow layout");
     const mobile = await page.evaluate(() => ({
       width: document.documentElement.clientWidth,
       scroll: document.documentElement.scrollWidth,
@@ -640,6 +713,7 @@ async function main() {
       assert.notDeepEqual(switchOff, switchOn, "forced colors keeps the switch's on and off states visually distinct");
       await page.emulateMedia({ forcedColors: "none" });
       await page.locator("[data-demo-save]").click();
+      assert.match(await page.locator("[data-demo-status]").innerText(), /saved for this preview/i, "the Save button receives its click in the tilted window");
       await page.locator("#demo-speed").fill("60");
       await page.locator("[data-demo-load]").click();
       assert.equal(await page.locator("#demo-speed").inputValue(), "17", "preview config loading restores saved control values");

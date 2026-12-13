@@ -247,15 +247,106 @@
     return wrap;
   }
 
+  function enablePreviewTilt(stage, frame, grip, slider) {
+    const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
+    const hover = matchMedia("(hover: hover) and (pointer: fine) and (min-width: 47.001rem)");
+    let start;
+    let dragged = false;
+    let pending;
+    let release;
+
+    function reset() {
+      cancelAnimationFrame(pending);
+      clearTimeout(release);
+      frame.removeAttribute("data-tilt");
+      frame.style.removeProperty("--held-angle");
+      frame.style.removeProperty("--turn");
+      frame.style.removeProperty("--pitch");
+    }
+
+    function tilt(x, y, mode) {
+      clearTimeout(release);
+      const clamp = (n) => Math.max(-1, Math.min(1, n));
+      if (frame.dataset.tilt !== mode) frame.dataset.tilt = mode;
+      frame.style.setProperty("--turn", clamp(x));
+      frame.style.setProperty("--pitch", clamp(y));
+    }
+
+    // A fast grab can interrupt a hover transition before the track settles.
+    slider.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0 || !motion.matches) return;
+      cancelAnimationFrame(pending);
+      clearTimeout(release);
+      frame.style.setProperty("--held-angle", getComputedStyle(frame).transform);
+      frame.dataset.tilt = "held";
+    });
+    slider.addEventListener("lostpointercapture", reset);
+    slider.addEventListener("pointercancel", reset);
+    slider.addEventListener("pointerup", reset);
+
+    grip.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0 || !motion.matches) return;
+      clearTimeout(release);
+      cancelAnimationFrame(pending);
+      start = event;
+      dragged = false;
+      grip.setPointerCapture(event.pointerId);
+    });
+    grip.addEventListener("lostpointercapture", () => {
+      start = null;
+      reset();
+    });
+    stage.addEventListener("pointermove", (event) => {
+      if (!motion.matches || !event.isPrimary) return;
+      if (start) {
+        if (event.pointerId !== start.pointerId) return;
+        const dx = event.clientX - start.clientX;
+        const dy = event.clientY - start.clientY;
+        if (!dragged && Math.hypot(dx, dy) < 4) return;
+        dragged = true;
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => tilt(dx / 110, -dy / 110, "drag"));
+      } else if (event.pointerType === "mouse" && !event.buttons && hover.matches) {
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => {
+          // Measure the stationary stage so the moving frame never steers itself.
+          const rect = stage.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          tilt((event.clientX - rect.left) / rect.width - 0.5, 0.5 - (event.clientY - rect.top) / rect.height, "hover");
+        });
+      }
+    });
+    stage.addEventListener("pointerleave", () => { if (!start) reset(); });
+    grip.addEventListener("keydown", (event) => {
+      const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+      if (!direction) return;
+      event.preventDefault();
+      tilt(...direction, "key");
+    });
+    grip.addEventListener("keyup", (event) => { if (event.key.startsWith("Arrow")) reset(); });
+    grip.addEventListener("blur", () => { if (frame.dataset.tilt === "key") reset(); });
+    grip.addEventListener("click", (event) => {
+      if (dragged && event.detail) return;
+      reset();
+      tilt(0.9, -0.45, "tap");
+      release = setTimeout(reset, 230);
+    });
+    return reset;
+  }
+
   function renderPreview() {
     const figure = element("figure", "demo-preview");
+    const stage = element("div", "demo-stage");
     const frame = element("div", "demo-window");
     frame.id = "demo-window";
     const header = element("div", "demo-titlebar");
     const title = element("span", "demo-title");
     const mark = icon("shield");
     mark.classList.add("demo-title-mark");
-    title.append(mark, document.createTextNode("AROD UI"));
+    const grip = element("button", "demo-grip");
+    grip.type = "button";
+    grip.setAttribute("aria-label", t("Tilt preview. Drag or use the arrow keys.", "Miringkan pratinjau. Geser atau gunakan tombol panah."));
+    title.append(mark, document.createTextNode("AROD UI"), grip);
     const collapse = element("button", "demo-title-action");
     collapse.type = "button";
     collapse.append(icon("minus"));
@@ -277,6 +368,7 @@
     title.tabIndex = -1;
     searchable.push({ label: "arod UI", target: title, path: t("Window", "Jendela") });
     const status = element("p", "demo-status", "");
+    status.append(element("span", "demo-tilt-hint", t("Drag the title to tilt", "Geser judul untuk memiringkan")));
     status.setAttribute("role", "status");
     status.dataset.demoStatus = "";
 
@@ -336,6 +428,7 @@
     slider.min = "16";
     slider.max = "100";
     slider.value = "16";
+    const resetTilt = enablePreviewTilt(stage, frame, grip, slider);
     const value = element("output", "demo-slider-value", "16");
     value.htmlFor = slider.id;
     value.dataset.demoSpeed = "";
@@ -470,9 +563,12 @@
     function capture() {
       return { sprint: toggle.getAttribute("aria-checked"), speed: slider.value, team: choice.value, tools: [...tools.selectedOptions].map((option) => option.value), name: name.value, key: binding.dataset.key, theme: theme.value, extra: folderToggle.checked };
     }
-    function repaint() {
+    function updateSpeed() {
       value.value = slider.value;
       slider.style.setProperty("--demo-progress", `${(slider.value - slider.min) / (slider.max - slider.min) * 100}%`);
+    }
+    function repaint() {
+      updateSpeed();
       frame.dataset.previewTheme = theme.value;
       const selected = [...tools.selectedOptions];
       toolsValue.textContent = selected.length ? selected.map((option) => option.textContent).join(", ") : t("Select…", "Pilih…");
@@ -509,7 +605,8 @@
       toggle.setAttribute("aria-checked", String(on));
       status.textContent = t(`Sprint is ${on ? "on" : "off"}.`, `Sprint ${on ? "aktif" : "nonaktif"}.`);
     });
-    slider.addEventListener("input", () => { repaint(); status.textContent = t(`Walk speed: ${slider.value}.`, `Kecepatan berjalan: ${slider.value}.`); });
+    slider.addEventListener("input", updateSpeed);
+    slider.addEventListener("change", () => { status.textContent = t(`Walk speed: ${slider.value}.`, `Kecepatan berjalan: ${slider.value}.`); });
     choice.addEventListener("change", () => { status.textContent = `${t("Team", "Tim")}: ${choice.selectedOptions[0].textContent}.`; });
     tools.addEventListener("change", () => {
       [...tools.selectedOptions].slice(2).forEach((option) => { option.selected = false; });
@@ -592,25 +689,28 @@
       search.focus();
     });
     collapse.addEventListener("click", () => {
+      resetTilt();
       controls.hidden = !controls.hidden;
       collapse.querySelector("use").setAttribute("href", controls.hidden ? "#icon-plus" : "#icon-minus");
       collapse.setAttribute("aria-expanded", String(!controls.hidden));
       collapse.setAttribute("aria-label", controls.hidden ? t("Expand preview", "Buka pratinjau") : t("Collapse preview", "Ciutkan pratinjau"));
     });
     close.addEventListener("click", () => {
-      frame.hidden = true;
+      resetTilt();
+      stage.hidden = true;
       reopen.hidden = false;
       reopen.focus();
     });
     reopen.addEventListener("click", () => {
-      frame.hidden = false;
+      stage.hidden = false;
       reopen.hidden = true;
       collapse.focus();
     });
     const caption = element("figcaption", "demo-caption", t("Interactive preview of the live arod layout. Scroll inside to try inputs, folders, configs, and themes. Settings reset when you leave this page; no Roblox connection.", "Pratinjau interaktif tata letak arod. Gulir di dalam jendela untuk mencoba input, folder, konfigurasi, dan tema. Pengaturan direset saat meninggalkan halaman ini; tidak terhubung ke Roblox."));
     repaint();
     frame.append(header, controls);
-    figure.append(frame, reopen, status, caption);
+    stage.append(frame);
+    figure.append(stage, reopen, status, caption);
     return figure;
   }
 
