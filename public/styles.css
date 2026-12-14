@@ -793,15 +793,6 @@ h1 {
     user-select: none;
   }
 
-  .demo-grip::after {
-    content: "";
-    display: block;
-    inline-size: 0.75rem;
-    block-size: 0.5rem;
-    margin-inline: auto 0.35rem;
-    background: radial-gradient(circle, var(--demo-muted) 1px, transparent 1.2px) 0 0 / 4px 4px;
-  }
-
   .demo-grip:active { cursor: grabbing; }
   .demo-tilt-hint { display: inline; }
   .demo-stage[hidden] ~ .demo-status .demo-tilt-hint { display: none; }

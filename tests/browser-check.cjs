@@ -230,6 +230,7 @@ async function main() {
     const touch = await phone.context().newCDPSession(phone);
     const phoneControls = phone.locator("#demo-controls");
     const phoneGrip = phone.getByRole("button", { name: /Tilt preview/ });
+    assert.equal(await phoneGrip.evaluate((node) => getComputedStyle(node, "::after").content), "none", "the draggable title has no decorative grip dots");
     const swipeUp = async (target) => {
       const start = await target.evaluate(async (node) => {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
