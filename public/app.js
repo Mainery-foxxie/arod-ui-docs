@@ -257,7 +257,15 @@
     if (!stage || !matchMedia("(pointer: coarse)").matches) return;
     updateHeaderHeight();
     stage.scrollIntoView({ block: "center", behavior: "instant" });
-    stage.querySelector(":focus-visible")?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const focused = stage.querySelector(':focus-visible, input[type="range"]:focus');
+    if (!focused) return;
+    // Touch focus can linger after the reader has scrolled past the slider.
+    if (!focused.matches(":focus-visible")) {
+      const list = stage.querySelector(".demo-content").getBoundingClientRect();
+      const track = focused.getBoundingClientRect();
+      if (track.bottom <= list.top || track.top >= list.bottom) return;
+    }
+    focused.scrollIntoView({ block: "nearest", behavior: "instant" });
   });
 
   function enablePreviewTilt(stage, frame, grip, slider) {

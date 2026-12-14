@@ -251,8 +251,28 @@ async function main() {
     assert.deepEqual(await swipeUp(phoneControls), { page: false, list: true }, "a swipe inside the visible preview scrolls its controls");
     await phoneControls.evaluate((node) => { node.scrollTop = 0; });
     assert.ok((await phoneGrip.boundingBox()).height >= 44, "the title has a finger-sized tilt target");
+    const titlebar = phone.locator(".demo-titlebar");
+    const [toggleBox, closeBox] = await titlebar.locator(".demo-title-action").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    assert.equal((await titlebar.boundingBox()).height, 36, "touch targets do not enlarge the original title bar");
+    assert.deepEqual([toggleBox.width, toggleBox.height, closeBox.width, closeBox.height, closeBox.left - toggleBox.right],
+      [24, 24, 24, 24, 4], "the compact title buttons keep their original spacing");
+    const split = (toggleBox.right + closeBox.left) / 2;
+    const middle = toggleBox.top + toggleBox.height / 2;
+    await phone.touchscreen.tap(split - 1, middle);
+    assert.equal(await titlebar.locator("[aria-expanded=false] use").getAttribute("href"), "#icon-plus", "a tap just left of the gap center collapses the window");
+    await phone.touchscreen.tap(split - 43, middle - 21);
+    assert.equal(await titlebar.locator("[aria-expanded=true] use").getAttribute("href"), "#icon-minus", "the enlarged touch area reopens the window");
+    await phone.touchscreen.tap(split + 1, middle);
+    assert.ok(await titlebar.isHidden(), "a tap just right of the gap center closes the window");
+    await phone.locator(".demo-reopen").tap();
     const phoneSpeed = phone.locator("#demo-speed");
     await phoneSpeed.focus();
+    await phoneSpeed.evaluate((slider) => {
+      const list = slider.closest(".demo-content");
+      const rect = slider.getBoundingClientRect();
+      // Leave the focused track partly behind the title after a touch interaction.
+      list.scrollTop += rect.top + rect.height / 2 - list.getBoundingClientRect().top + 2;
+    });
     for (const viewport of [{ width: 780, height: 360 }, { width: 360, height: 780 }]) {
       await phone.setViewportSize(viewport);
       assert.ok(await phoneSpeed.evaluate(async (node) => {
@@ -261,7 +281,16 @@ async function main() {
         return node === document.activeElement && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === node;
       }), `the focused slider stays reachable after rotation to ${viewport.width}px`);
     }
+    const scrolledPastSpeed = await phoneControls.evaluate((list) => {
+      list.scrollTop = list.clientHeight;
+      return list.scrollTop;
+    });
     await phone.setViewportSize({ width: 780, height: 360 });
+    assert.equal(await phoneControls.evaluate(async (list) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return list.scrollTop;
+    }), scrolledPastSpeed, "rotation preserves the reading position after scrolling past a touch-focused control");
+    await phoneControls.evaluate((list) => { list.scrollTop = 0; });
     await phone.evaluate(() => { document.documentElement.style.fontSize = "200%"; return document.fonts.ready; });
     assert.ok(await phoneGrip.evaluate((node) => {
       node.scrollIntoView({ block: "center" });
